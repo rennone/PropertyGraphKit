@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Core", "PropertyGraphKit.Core\PropertyGraphKit.Core.csproj", "{AAF06EA1-DC0F-46FA-825E-86EB391BF077}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Wpf", "PropertyGraphKit.Wpf\PropertyGraphKit.Wpf.csproj", "{562DB36D-8A69-4713-ABC9-05CAAF62FAEF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Test", "PropertyGraphKit.Test\PropertyGraphKit.Test.csproj", "{1C94B956-3584-43F8-8FE4-1C1D76C55EF6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AAF06EA1-DC0F-46FA-825E-86EB391BF077}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AAF06EA1-DC0F-46FA-825E-86EB391BF077}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AAF06EA1-DC0F-46FA-825E-86EB391BF077}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AAF06EA1-DC0F-46FA-825E-86EB391BF077}.Release|Any CPU.Build.0 = Release|Any CPU
+		{562DB36D-8A69-4713-ABC9-05CAAF62FAEF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{562DB36D-8A69-4713-ABC9-05CAAF62FAEF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{562DB36D-8A69-4713-ABC9-05CAAF62FAEF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{562DB36D-8A69-4713-ABC9-05CAAF62FAEF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1C94B956-3584-43F8-8FE4-1C1D76C55EF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1C94B956-3584-43F8-8FE4-1C1D76C55EF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1C94B956-3584-43F8-8FE4-1C1D76C55EF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1C94B956-3584-43F8-8FE4-1C1D76C55EF6}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
