@@ -1,3 +1,5 @@
+using PropertyGraphKit.Core.PropertyData;
+
 namespace PropertyGraphKit.Test;
 
 using PropertyGraphKit.Core;
@@ -6,7 +8,7 @@ using Xunit;
 public sealed class CoreModelTests
 {
     [Fact]
-    public void Scalar_UsesSourceThenLocalThenBackToSource()
+    public void スカラーは上書きするとローカル値を使い解除するとソース値に戻る()
     {
         var source = new DictionaryValueSource();
         source.SetScalar("Health", 10d);
@@ -29,7 +31,7 @@ public sealed class CoreModelTests
     }
 
     [Fact]
-    public void Scalar_ResolvesBySourcePriority()
+    public void スカラーは優先順位が最も高いソースの値を使う()
     {
         var asset = new DictionaryValueSource();
         var prefab = new DictionaryValueSource();
@@ -51,7 +53,7 @@ public sealed class CoreModelTests
     }
 
     [Fact]
-    public void Array_WithoutStructureOverride_UsesSourceCount()
+    public void 配列の構造を上書きしていない場合はソースの要素数を使う()
     {
         var source = new DictionaryValueSource();
         source.SetArray("Items", new object?[] { 1d, 2d, 3d });
@@ -70,7 +72,7 @@ public sealed class CoreModelTests
     }
 
     [Fact]
-    public void Array_Remove_SetsStructureOverrideTrue()
+    public void 配列から要素を削除すると構造が上書きされる()
     {
         var source = new DictionaryValueSource();
         source.SetArray("Items", new object?[] { 1d, 2d, 3d });
@@ -90,7 +92,7 @@ public sealed class CoreModelTests
     }
 
     [Fact]
-    public void Array_Add_SetsStructureOverrideTrue_AndUndoRedoWorks()
+    public void 配列への要素追加で構造が上書きされ取り消しとやり直しができる()
     {
         var source = new DictionaryValueSource();
         source.SetArray("Items", new object?[] { 1d, 2d, 3d });
@@ -105,7 +107,7 @@ public sealed class CoreModelTests
         var context = new EditContext { Document = doc, Root = root };
         var factory = new EditHandleFactory();
         var handle = (IArrayHandle)factory.Create(items, context);
-        var newNode = new PropertyDataNumber(NodeId.New()) { HasValueOverride = true, LocalValue = 99d };
+        var newNode = new PropertyDataNumber(NodeId.New());
         var newHandle = (IEditHandle)factory.Create(newNode, context);
 
         handle.Add(newHandle);
@@ -122,7 +124,7 @@ public sealed class CoreModelTests
     }
 
     [Fact]
-    public void UndoRedo_SetAndClearScalarOverride_Works()
+    public void スカラーの上書きと解除を取り消してやり直せる()
     {
         var source = new DictionaryValueSource();
         source.SetScalar("Power", 7d);

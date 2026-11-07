@@ -1,0 +1,115 @@
+# スキーマベースの継承オブジェクト
+
+`PropertyGraphKit.Core.Inheritance` は既存の `PropertyData` / `Document` と独立した実装です。
+実行時スキーマを共通コアとし、型付き C# クラスと DSL 等から生成した動的オブジェクトで利用できます。
+
+## 型付きクラス
+
+```csharp
+using PropertyGraphKit.Core.Inheritance;
+
+public sealed class Child : InheritableObject
+{
+    public static readonly ObjectSchema Definition = new("Child", new[]
+    {
+        new PropertySchema("score", "Score", new ScalarSchema(typeof(int)))
+    }, () => new Child());
+
+    public Child() : base(Definition) { }
+    public int Score { get => Get<int>(); set => Set(value); }
+}
+
+public sealed class Hoge : InheritableObject
+{
+    public static readonly ObjectSchema Definition = new("Hoge", new[]
+    {
+        new PropertySchema("a", "A", new ScalarSchema(typeof(int))),
+        new PropertySchema("b", "B", new ScalarSchema(typeof(string))),
+        new PropertySchema("children", "Children", new ListSchema(Child.Definition)),
+        new PropertySchema("lookup", "Lookup", new DictionarySchema(
+            new ScalarSchema(typeof(string)), Child.Definition))
+    });
+
+    public Hoge(Hoge? parent = null, InheritanceContext? context = null)
+        : base(Definition, parent, context) { }
+
+    public int A { get => Get<int>(); set => Set(value); }
+    public string? B { get => Get<string?>(); set => Set(value); }
+    public InheritableList<Child> Children => GetList<Child>();
+    public InheritableDictionary<string, Child> Lookup => GetDictionary<string, Child>();
+}
+
+var edits = new InheritanceContext();
+using var parent = new Hoge(context: edits);
+using var child = new Hoge(parent, edits);
+
+parent.A = 10;
+child.A = 20;                 // 親を変更せず、値の上書きを作る
+child.ClearOverride("A");    // 親の値 10 に戻る
+edits.Undo();                 // 上書き値 20 に戻る
+
+parent.Children.Add(new Child { Score = 1 });
+child.Children[0].Score = 5;  // 要素内の値だけ上書き。構造は親に追従する
+child.Children.Add(new Child { Score = 2 }); // ここで構造を固定する
+child.Children.ClearStructureOverride();    // 構造の継承を再開する
+```
+
+通常の自動プロパティを基底クラスだけで捕捉することはできません。
+現段階では明示的な `Get` / `Set` を使います。Source Generator は未実装です。
+`ObservableCollection<T>` の代わりに、構造操作を捕捉できる専用リストを使用します。
+
+## ランタイムスキーマ
+
+```csharp
+// この定義は DSL コンパイラー等から生成してもよい。
+var schema = new ObjectSchema("Enemy", new[]
+{
+    new PropertySchema("health", "Health", new ScalarSchema(typeof(int), 100))
+});
+using var prefab = new DynamicInheritableObject(schema);
+using var instance = new DynamicInheritableObject(schema, prefab);
+prefab.Set(200, "Health");
+var health = instance.Get<int>("Health"); // 200
+instance.Set(300, "Health");
+```
+
+プロパティ名はアクセス用、プロパティ ID は差分の識別用です。
+継承元と派生先は同じ `ObjectSchema` インスタンスを共有します。
+定義は構築後に変更せず、スキーマ移行は別途扱います。
+
+## 解決規則
+
+- 値は「ローカルの上書き → 親の実効値 → スキーマ既定値」の順で解決します。
+- `null`、`0`、空文字、親と等しい値も明示的な上書きです。
+- スカラーは不変の値として扱える基本型、列挙型、文字列、decimal、Guid、日時等を使用します。
+- 構造体相当の複合データは `ObjectSchema` で定義し、フィールド単位で解決します。
+- リストの Add / Insert / Remove / Clear / Move / Sort / Resize は要素一覧と順序を固定します。
+- 辞書のキー追加・削除・RenameKey はキー構造を固定します。キー型はスカラーの型で定義します。
+- 各要素に Guid を付与し、配列インデックスや辞書キーが変化しても同じ親要素に値リンクします。
+- 既存要素の値変更は構造を固定しません。オブジェクトの代入は実効値をコピーし、配下を上書きします。
+- 構造を固定した子が保持する要素を親が削除すると、削除直前の子の実効値を退避します。
+  親で要素が Undo により復帰すると、その ID への値リンクを再開します。
+- 構造の上書きを解除しても、要素 ID に対応する値の上書きは保持します。
+- 新しい要素へオブジェクトを追加した場合は実効値をコピーします。引数のオブジェクトと可変参照を共有しません。
+
+## 編集・通知・ライフサイクル
+
+- `InheritanceContext` を共有すると、複数ルートを同じ Undo/Redo スタックで編集できます。
+- 指定しなければ各ルートは独立したコンテキストを持ちます。配下のビューはルートのコンテキストを使います。
+- 読み取りはビューをキャッシュしますが、差分の作成や Undo の追加は行いません。
+- 1 操作を 1 履歴として扱い、ローカル実体化を別履歴にはしません。
+- オブジェクトは `INotifyPropertyChanged`、リストと辞書は加えて `INotifyCollectionChanged` を実装します。
+- 現段階ではルートの変更ごとに実効グラフを再計算し、既存ビューに全プロパティ変更 / コレクション Reset を通知します。
+  大規模データ向けの差分通知・最適化はまだ行っていません。
+- 単一スレッドから利用し、変更通知中の再入編集は行わないでください。
+- 利用終了時にルートを Dispose して、親の変更通知の購読を解除してください。
+  Dispose 後はそのルートと配下のビューを利用しないでください。
+
+## 現段階の範囲
+
+単一の親を持つ継承チェーン、動的スキーマ、型付きアクセサー、スカラー / オブジェクト要素の
+リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知を実装しています。
+
+Source Generator、DSL の構文解析、永続化 API、スキーマ移行、複数ソースの優先順位解決、
+コレクションそのものを要素として追加・置換する API、履歴のトランザクション統合は今後の対象です。
+既存の `Document` とは履歴を共用していません。

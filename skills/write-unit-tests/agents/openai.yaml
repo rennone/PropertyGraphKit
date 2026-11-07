@@ -1,0 +1,4 @@
+interface:
+  display_name: "単体テスト作成ルール"
+  short_description: "日本語のテスト名とAAA形式を使い、バグ修正前後に再現テストの失敗と成功を確認する"
+  default_prompt: "$write-unit-tests を使い、日本語名とAAA形式で単体テストを作成し、バグ修正では修正前の再現失敗と修正後の成功を確認してください。"

@@ -1,3 +1,5 @@
+using PropertyGraphKit.Core.PropertyData;
+
 namespace PropertyGraphKit.Core;
 
 using System.Collections;
@@ -22,10 +24,10 @@ public enum ScalarKind
     Boolean
 }
 
-public interface IEditCommand
+public abstract class EditorCommand
 {
-    void Do(Document document);
-    void Undo(Document document);
+    internal abstract void Do(Document document);
+    internal abstract void Undo(Document document);
 }
 
 public interface IValueSource
@@ -111,12 +113,12 @@ internal sealed class ScalarHandle : IScalarHandle, INodeBackedHandle
     public NodeId Id => _node.Id;
     public PropertyKind Kind => PropertyKind.Scalar;
     public ScalarKind ScalarKind => _node.ScalarKind;
-    public bool HasOverride => _node.HasValueOverride;
+    public bool HasOverride => _node.IsOverrideSelf;
     public PropertyDataBase Node => _node;
 
     public object? GetEffective()
     {
-        if (_node.HasValueOverride)
+        if (_node.IsOverrideSelf)
         {
             return _node.LocalValue;
         }
@@ -206,10 +208,10 @@ internal sealed class ArrayHandle : IArrayHandle, INodeBackedHandle
 
     public NodeId Id => _node.Id;
     public PropertyKind Kind => PropertyKind.Array;
-    public bool HasStructureOverride => _node.HasStructureOverride;
+    public bool HasStructureOverride => _node.IsOverrideSelf;
     public PropertyDataBase Node => _node;
 
-    public int Count => _node.HasStructureOverride ? _node.LocalCount : GetEffectiveSourceValues().Count;
+    public int Count => _node.IsOverrideSelf ? _node.LocalCount : GetEffectiveSourceValues().Count;
 
     public bool IsReadOnly => false;
 
@@ -217,7 +219,7 @@ internal sealed class ArrayHandle : IArrayHandle, INodeBackedHandle
     {
         get
         {
-            if (_node.HasStructureOverride)
+            if (_node.IsOverrideSelf)
             {
                 return _factory.Create(_node.LocalAt(index), _context);
             }

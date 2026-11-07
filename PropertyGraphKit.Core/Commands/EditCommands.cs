@@ -1,6 +1,8 @@
+using PropertyGraphKit.Core.PropertyData;
+
 namespace PropertyGraphKit.Core;
 
-public sealed class SetScalarOverrideCommand : IEditCommand
+public sealed class SetScalarOverrideCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly object? _value;
@@ -14,25 +16,25 @@ public sealed class SetScalarOverrideCommand : IEditCommand
         _value = value;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataScalar)document.GetNode(_id);
-        _oldHasOverride = node.HasValueOverride;
+        _oldHasOverride = node.IsOverrideSelf;
         _oldValue = node.LocalValue;
 
-        node.HasValueOverride = true;
-        node.LocalValue = _value;
+        node.SetOverrideSelf(true);
+        node.SetLocalValue(_value);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataScalar)document.GetNode(_id);
-        node.HasValueOverride = _oldHasOverride;
-        node.LocalValue = _oldValue;
+        node.SetOverrideSelf(_oldHasOverride);
+        node.SetLocalValue(_oldValue);
     }
 }
 
-public sealed class ClearScalarOverrideCommand : IEditCommand
+public sealed class ClearScalarOverrideCommand : EditorCommand
 {
     private readonly NodeId _id;
 
@@ -44,25 +46,25 @@ public sealed class ClearScalarOverrideCommand : IEditCommand
         _id = id;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataScalar)document.GetNode(_id);
-        _oldHasOverride = node.HasValueOverride;
+        _oldHasOverride = node.IsOverrideSelf;
         _oldValue = node.LocalValue;
 
-        node.HasValueOverride = false;
-        node.LocalValue = null;
+        node.SetOverrideSelf(false);
+        node.SetLocalValue(null);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataScalar)document.GetNode(_id);
-        node.HasValueOverride = _oldHasOverride;
-        node.LocalValue = _oldValue;
+        node.SetOverrideSelf(_oldHasOverride);
+        node.SetLocalValue(_oldValue);
     }
 }
 
-public sealed class SetArrayStructureOverrideCommand : IEditCommand
+public sealed class SetArrayStructureOverrideCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly bool _enabled;
@@ -76,23 +78,23 @@ public sealed class SetArrayStructureOverrideCommand : IEditCommand
         _enabled = enabled;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
-        _oldEnabled = node.HasStructureOverride;
+        _oldEnabled = node.IsOverrideSelf;
         _oldLocal = node.LocalElements.ToList();
 
-        node.HasStructureOverride = _enabled;
+        node.SetOverrideSelf(_enabled);
         if (!_enabled)
         {
             node.ClearLocalElements();
         }
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
-        node.HasStructureOverride = _oldEnabled;
+        node.SetOverrideSelf(_oldEnabled);
         node.ClearLocalElements();
         if (_oldLocal is not null)
         {
@@ -104,7 +106,7 @@ public sealed class SetArrayStructureOverrideCommand : IEditCommand
     }
 }
 
-public sealed class AddArrayElementCommand : IEditCommand
+public sealed class AddArrayElementCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly PropertyDataBase _item;
@@ -118,7 +120,7 @@ public sealed class AddArrayElementCommand : IEditCommand
         _item = item;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         (_oldEnabled, _oldLocal) = MaterializeIfNeeded(document, node);
@@ -126,7 +128,7 @@ public sealed class AddArrayElementCommand : IEditCommand
         document.Register(_item);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         RestoreSnapshot(node, _oldEnabled, _oldLocal);
@@ -134,9 +136,9 @@ public sealed class AddArrayElementCommand : IEditCommand
 
     internal static (bool oldEnabled, List<PropertyDataBase>? oldLocal) MaterializeIfNeeded(Document document, PropertyDataArray node)
     {
-        var oldEnabled = node.HasStructureOverride;
+        var oldEnabled = node.IsOverrideSelf;
         var oldLocal = node.LocalElements.ToList();
-        if (!node.HasStructureOverride)
+        if (!node.IsOverrideSelf)
         {
             MaterializeFromSource(document, node);
         }
@@ -163,12 +165,12 @@ public sealed class AddArrayElementCommand : IEditCommand
             node.AddLocalElement(CreateScalarNode(value));
         }
 
-        node.HasStructureOverride = true;
+        node.SetOverrideSelf(true);
     }
 
     internal static void RestoreSnapshot(PropertyDataArray node, bool oldEnabled, List<PropertyDataBase>? oldLocal)
     {
-        node.HasStructureOverride = oldEnabled;
+        node.SetOverrideSelf(oldEnabled);
         node.ClearLocalElements();
         if (oldLocal is not null)
         {
@@ -188,13 +190,13 @@ public sealed class AddArrayElementCommand : IEditCommand
             _ => new PropertyDataNumber(NodeId.New())
         };
 
-        node.HasValueOverride = true;
-        node.LocalValue = value;
+        node.SetOverrideSelf(true);
+        node.SetLocalValue(value);
         return node;
     }
 }
 
-public sealed class InsertArrayElementCommand : IEditCommand
+public sealed class InsertArrayElementCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly int _index;
@@ -210,7 +212,7 @@ public sealed class InsertArrayElementCommand : IEditCommand
         _item = item;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
@@ -218,14 +220,14 @@ public sealed class InsertArrayElementCommand : IEditCommand
         document.Register(_item);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
     }
 }
 
-public sealed class ReplaceArrayAtCommand : IEditCommand
+public sealed class ReplaceArrayAtCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly int _index;
@@ -241,7 +243,7 @@ public sealed class ReplaceArrayAtCommand : IEditCommand
         _newValue = newValue;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
@@ -250,14 +252,14 @@ public sealed class ReplaceArrayAtCommand : IEditCommand
         document.Register(_newValue);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
     }
 }
 
-public sealed class ClearArrayCommand : IEditCommand
+public sealed class ClearArrayCommand : EditorCommand
 {
     private readonly NodeId _id;
 
@@ -269,21 +271,21 @@ public sealed class ClearArrayCommand : IEditCommand
         _id = id;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
         node.ClearLocalElements();
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
     }
 }
 
-public sealed class RemoveArrayAtCommand : IEditCommand
+public sealed class RemoveArrayAtCommand : EditorCommand
 {
     private readonly NodeId _id;
     private readonly int _index;
@@ -297,14 +299,14 @@ public sealed class RemoveArrayAtCommand : IEditCommand
         _index = index;
     }
 
-    public void Do(Document document)
+    internal override void Do(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
         node.RemoveLocalAt(_index);
     }
 
-    public void Undo(Document document)
+    internal override void Undo(Document document)
     {
         var node = (PropertyDataArray)document.GetNode(_id);
         AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);

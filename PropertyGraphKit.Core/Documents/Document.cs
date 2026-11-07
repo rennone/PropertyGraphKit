@@ -1,10 +1,12 @@
+using PropertyGraphKit.Core.PropertyData;
+
 namespace PropertyGraphKit.Core;
 
 public sealed class Document
 {
     private readonly Dictionary<NodeId, PropertyDataBase> _nodes = new();
-    private readonly Stack<IEditCommand> _undo = new();
-    private readonly Stack<IEditCommand> _redo = new();
+    private readonly Stack<EditorCommand> _undo = new();
+    private readonly Stack<EditorCommand> _redo = new();
 
     public Document(IReadOnlyList<IValueSource>? sources = null)
     {
@@ -40,7 +42,7 @@ public sealed class Document
 
     public PropertyDataBase GetNode(NodeId id) => _nodes[id];
 
-    public void Apply(IEditCommand command)
+    public void Apply(EditorCommand command)
     {
         command.Do(this);
         _undo.Push(command);
