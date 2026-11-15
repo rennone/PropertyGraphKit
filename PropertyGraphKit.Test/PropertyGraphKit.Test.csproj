@@ -13,6 +13,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\PropertyGraphKit.Core\PropertyGraphKit.Core.csproj" />
+        <ProjectReference Include="..\PropertyGraphKit.Generators\PropertyGraphKit.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
 </Project>

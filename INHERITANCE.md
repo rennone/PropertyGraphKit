@@ -3,7 +3,89 @@
 `PropertyGraphKit.Core.Inheritance` は既存の `PropertyData` / `Document` と独立した実装です。
 実行時スキーマを共通コアとし、型付き C# クラスと DSL 等から生成した動的オブジェクトで利用できます。
 
-## 型付きクラス
+## Source Generator を使う型付きクラス
+
+C# 13 以降の partial プロパティを使用します。スキーマ、コンストラクター、
+Get / Set の実装を自動生成するため、モデルには宣言のみを記述できます。
+
+```csharp
+using System.ComponentModel;
+using PropertyGraphKit.Core.Inheritance;
+
+[Inheritable("example.child")]
+public sealed partial class Child : InheritableObject
+{
+    [DefaultValue(10)]
+    public partial int Score { get; set; }
+}
+
+[Inheritable("example.hoge")]
+public sealed partial class Hoge : InheritableObject
+{
+    [InheritableProperty("stable-a"), DefaultValue(100)]
+    public partial int A { get; set; }
+    public partial string? B { get; set; }
+    public partial Child Child { get; }
+    public partial InheritableList<Child> Children { get; }
+    public partial InheritableDictionary<string, Child> Lookup { get; }
+}
+
+using var parent = new Hoge { A = 10 };
+using var child = new Hoge(parent) { A = 20 };
+child.ClearOverride(nameof(Hoge.A));
+var schema = Hoge.Definition; // 動的 API でも共用できる
+```
+
+利用側のプロジェクトに Core と、Analyzer として Generator を参照してください。
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\PropertyGraphKit.Core\PropertyGraphKit.Core.csproj" />
+  <ProjectReference Include="..\PropertyGraphKit.Generators\PropertyGraphKit.Generators.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+</ItemGroup>
+```
+
+### 生成される API
+
+- `public static ObjectSchema Definition { get; }`
+- 引数なしのコンストラクター
+- `(Hoge? parent, InheritanceContext? context = null)` コンストラクター
+- スカラーとオブジェクトの getter / setter（宣言したアクセサーのみ）
+- リストと辞書の getter
+
+親なしでコンテキストを共有する場合は `new Hoge(null, edits)` とします。
+オブジェクト用のファクトリも生成されるため、入れ子のプロパティとコレクション要素から
+型付きの子オブジェクトを取得できます。
+
+### 属性と宣言の制約
+
+- `[Inheritable]` のスキーマ ID は、省略すると完全修飾クラス名になります。
+- `[InheritableProperty("id")]` で安定したプロパティ ID を指定します。省略時はプロパティ名です。
+- `[DefaultValue(...)]` でスカラーの既定値を指定します。null、文字列、数値、列挙型等の定数に対応します。
+  既定値はスキーマから供給され、読み取りだけでは上書きや履歴になりません。
+- 直接 `InheritableObject` を継承する、トップレベルの非ジェネリック `partial class` が対象です。
+- コンストラクターと `Definition` は手動定義しません。
+- 各 partial プロパティは本体と初期化子を記述しません。アクセサーの可視性と `init` は維持します。
+- リストと辞書は getter のみを宣言します。一般の配列や `ObservableCollection<T>` は変換しません。
+- 複合プロパティの型も `[Inheritable]` 付きクラスにします。null 許容の複合型と循環参照は未対応です。
+- 通常の自動プロパティは診断で拒否します。継承に含めない計算プロパティは本体を記述できます。
+
+| 診断 | 内容 |
+|---|---|
+| PGK001 | 非対応のクラス宣言、手動コンストラクターや Definition との競合 |
+| PGK002 | partial の不足、不正なアクセサー、コレクション全体の代入等 |
+| PGK003 | 未対応の型 |
+| PGK004 | ID の重複・空文字、不正な既定値 |
+| PGK005 | 循環するスキーマ |
+
+実行例は `PropertyGraphKit.Samples` にあります。
+
+```powershell
+dotnet run --project PropertyGraphKit.Samples
+```
+
+## スキーマを手書きする型付きクラス
 
 ```csharp
 using PropertyGraphKit.Core.Inheritance;
@@ -55,7 +137,7 @@ child.Children.ClearStructureOverride();    // 構造の継承を再開する
 ```
 
 通常の自動プロパティを基底クラスだけで捕捉することはできません。
-現段階では明示的な `Get` / `Set` を使います。Source Generator は未実装です。
+生成を使わない場合は明示的な `Get` / `Set` を使います。
 `ObservableCollection<T>` の代わりに、構造操作を捕捉できる専用リストを使用します。
 
 ## ランタイムスキーマ
@@ -108,8 +190,9 @@ instance.Set(300, "Health");
 ## 現段階の範囲
 
 単一の親を持つ継承チェーン、動的スキーマ、型付きアクセサー、スカラー / オブジェクト要素の
-リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知を実装しています。
+リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知、
+partial プロパティからの Source Generator を実装しています。
 
-Source Generator、DSL の構文解析、永続化 API、スキーマ移行、複数ソースの優先順位解決、
+DSL の構文解析、永続化 API、スキーマ移行、複数ソースの優先順位解決、
 コレクションそのものを要素として追加・置換する API、履歴のトランザクション統合は今後の対象です。
 既存の `Document` とは履歴を共用していません。
