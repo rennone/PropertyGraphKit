@@ -32,6 +32,7 @@ Source Generator が `Definition`、コンストラクター、各プロパテ�
 5. 辞書のキー変更後の値リンクの維持
 6. 親要素の削除時の値の退避と、Undo による値リンクの再開
 7. 生成スキーマと DynamicInheritableObject の共用
+8. 複数のプロパティ編集をまとめて取り消す
 
 生成コードはビルド後の `obj/Generated/` 以下で確認できます。
 スキーマを手書きする API と未対応の宣言形式は、ルートの `INHERITANCE.md` を参照してください。

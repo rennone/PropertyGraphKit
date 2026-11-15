@@ -64,6 +64,17 @@ Console.WriteLine($"親要素の復帰: {child.Children[1].Name}");
 using var dynamicChild = new DynamicInheritableObject(Hoge.Definition, parent);
 Expect(dynamicChild.Get<int>("A") == parent.A, "生成スキーマを動的 API で利用する");
 Console.WriteLine($"動的オブジェクト: A={dynamicChild.Get<int>("A")}, スキーマ={dynamicChild.Schema.Id}");
+
+// 8. 一つの操作で複数の値を編集し、まとめて取り消す。
+var undoCount = edits.UndoCount;
+edits.RunTransaction(() =>
+{
+    parent.A = 70;
+    child.Settings.Power = 80;
+});
+Expect(edits.UndoCount == undoCount + 1, "複数の編集を一つの履歴にまとめる");
+Expect(edits.Undo() && parent.A == 10 && child.Settings.Power == 50, "一度の Undo で両方の値を元に戻す");
+Console.WriteLine($"まとめて取り消し: 親 A={parent.A}, 子 Power={child.Settings.Power}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
 
 static void Expect(bool condition, string behavior)
