@@ -166,21 +166,18 @@ public sealed class InheritableObjectGenerator : IIncrementalGenerator
         if (type is not INamedTypeSymbol named) return null;
         if (IsCollection(type, "InheritableList", 1))
         {
-            var item = ElementSchema(named.TypeArguments[0]);
+            var item = SchemaExpression(named.TypeArguments[0]);
             return item is null ? null : $"new {Runtime}ListSchema({item})";
         }
         if (IsCollection(type, "InheritableDictionary", 2))
         {
             var key = named.TypeArguments[0];
-            var value = ElementSchema(named.TypeArguments[1]);
+            var value = SchemaExpression(named.TypeArguments[1]);
             return !IsScalar(key) || key.NullableAnnotation == NullableAnnotation.Annotated || IsNullable(key) || value is null
                 ? null : $"new {Runtime}DictionarySchema(new {Runtime}ScalarSchema(typeof({TypeOf(key)})), {value})";
         }
         return null;
     }
-
-    private static string? ElementSchema(ITypeSymbol type) => IsScalar(type) || Attribute(type, Marker) is not null
-        ? SchemaExpression(type) : null;
 
     private static bool IsCollection(ITypeSymbol type, string name, int arity) => type is INamedTypeSymbol named
         && named.Name == name && named.Arity == arity && named.ContainingNamespace.ToDisplayString() == "PropertyGraphKit.Core.Inheritance";
@@ -212,8 +209,8 @@ public sealed class InheritableObjectGenerator : IIncrementalGenerator
         {
             if (!property.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is PropertyDeclarationSyntax p && p.Modifiers.Any(SyntaxKind.PartialKeyword))) continue;
             var target = property.Type;
-            if (IsCollection(target, "InheritableList", 1)) target = ((INamedTypeSymbol)target).TypeArguments[0];
-            else if (IsCollection(target, "InheritableDictionary", 2)) target = ((INamedTypeSymbol)target).TypeArguments[1];
+            while (IsCollection(target, "InheritableList", 1) || IsCollection(target, "InheritableDictionary", 2))
+                target = ((INamedTypeSymbol)target).TypeArguments.Last();
             if (target is INamedTypeSymbol child && Attribute(child, Marker) is not null && HasCycle(child, ancestors)) return true;
         }
         ancestors.Remove(type);

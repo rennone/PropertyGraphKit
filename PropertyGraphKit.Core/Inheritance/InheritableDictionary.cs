@@ -6,7 +6,7 @@ using System.ComponentModel;
 
 /// <summary>キー構造を固定した後も、安定 ID により親の値を継承できる辞書。</summary>
 public sealed class InheritableDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IReadOnlyDictionary<TKey, TValue>,
-    INotifyCollectionChanged, INotifyPropertyChanged where TKey : notnull
+    INotifyCollectionChanged, INotifyPropertyChanged, ICollectionView where TKey : notnull
 {
     private readonly InheritanceGraph _graph;
     private readonly string _path;
@@ -15,6 +15,7 @@ public sealed class InheritableDictionary<TKey, TValue> : IDictionary<TKey, TVal
         _graph = graph; _path = path;
         graph.Changed += () =>
         {
+            if (!graph.Nodes.ContainsKey(path)) return;
             PropertyChanged?.Invoke(this, new(null));
             CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
         };
@@ -23,6 +24,7 @@ public sealed class InheritableDictionary<TKey, TValue> : IDictionary<TKey, TVal
     public event NotifyCollectionChangedEventHandler? CollectionChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
     private Effective Node => _graph.Nodes[_path];
+    Effective ICollectionView.Snapshot => Node;
     private EffectiveEntry Find(TKey key)
     {
         ArgumentNullException.ThrowIfNull(key);

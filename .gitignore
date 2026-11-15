@@ -5,6 +5,9 @@
 [Rr]elease/
 [Aa]rtifacts/
 TestResults/
+coverage/
+coverage.*
+*.trx
 
 # .NET user-specific
 *.user
@@ -16,6 +19,11 @@ TestResults/
 # Rider / IntelliJ
 .idea/
 *.sln.iml
+*.DotSettings.user
+_ReSharper*/
+
+# Visual Studio
+.vs/
 
 # VS Code
 .vscode/
@@ -33,3 +41,8 @@ packages/
 .DS_Store
 Thumbs.db
 desktop.ini
+*.tmp
+*.temp
+*.bak
+*.swp
+*~

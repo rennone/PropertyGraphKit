@@ -1,6 +1,7 @@
 namespace PropertyGraphKit.Core.Inheritance;
 
 using System.ComponentModel;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 /// <summary>スキーマに基づく継承オブジェクト。型付きクラスは Get/Set をプロパティから呼ぶ。</summary>
@@ -71,22 +72,49 @@ public class InheritableObject : INotifyPropertyChanged, IDisposable
 public sealed class DynamicInheritableObject(ObjectSchema schema, InheritableObject? parent = null, InheritanceContext? context = null)
     : InheritableObject(schema, parent, context);
 
+internal interface ICollectionView
+{
+    Effective Snapshot { get; }
+}
+
 internal static class ValueAccess
 {
-    internal static void ValidateType<T>(ValueSchema schema)
+    internal static void ValidateType<T>(ValueSchema schema) => ValidateType(schema, typeof(T));
+
+    private static void ValidateType(ValueSchema schema, Type type)
     {
-        if (typeof(T) == typeof(object)) return;
-        if (schema is ScalarSchema scalar && scalar.Type != typeof(T))
+        if (type == typeof(object)) return;
+        if (schema is ScalarSchema scalar && scalar.Type != type)
             throw new ArgumentException("値型がスキーマと一致しません。");
-        if (schema is ObjectSchema && !typeof(InheritableObject).IsAssignableFrom(typeof(T)))
+        if (schema is ObjectSchema && !typeof(InheritableObject).IsAssignableFrom(type))
             throw new ArgumentException("オブジェクト型を指定してください。");
+        if (schema is ListSchema list)
+        {
+            var arguments = CollectionArguments(type, typeof(InheritableList<>));
+            ValidateType(list.Element, arguments[0]);
+        }
+        if (schema is DictionarySchema map)
+        {
+            var arguments = CollectionArguments(type, typeof(InheritableDictionary<,>));
+            if (map.Key.Type != arguments[0])
+                throw new ArgumentException("キー型がスキーマと一致しません。");
+            ValidateType(map.Value, arguments[1]);
+        }
     }
 
+    private static Type[] CollectionArguments(Type type, Type definition) =>
+        type.IsGenericType && type.GetGenericTypeDefinition() == definition
+            ? type.GetGenericArguments()
+            : throw new ArgumentException("スキーマに対応する継承コレクション型を指定してください。");
+
     internal static T View<T>(InheritanceGraph graph, string path, Func<T> create) where T : class
+        => (T)View(graph, path, typeof(T), create);
+
+    private static object View(InheritanceGraph graph, string path, Type type, Func<object> create)
     {
-        var key = path + "|" + typeof(T).FullName;
+        var key = (path, type);
         if (!graph.Views.TryGetValue(key, out var view)) graph.Views.Add(key, view = create());
-        return (T)view;
+        return view;
     }
 
     internal static T Read<T>(InheritanceGraph graph, string path)
@@ -103,10 +131,17 @@ internal static class ValueAccess
                 return obj;
             });
         }
-        else if (node.Schema is ListSchema)
-            result = View(graph, path, () => new InheritableList<object?>(graph, path));
-        else if (node.Schema is DictionarySchema)
-            result = View(graph, path, () => new InheritableDictionary<object, object?>(graph, path));
+        else if (node.Schema is ListSchema or DictionarySchema)
+        {
+            var type = typeof(T);
+            ValidateType(node.Schema, type);
+            if (type == typeof(object))
+                type = node.Schema is DictionarySchema map
+                    ? typeof(InheritableDictionary<,>).MakeGenericType(map.Key.Type, typeof(object))
+                    : typeof(InheritableList<object?>);
+            result = View(graph, path, type, () => Activator.CreateInstance(type,
+                BindingFlags.Instance | BindingFlags.NonPublic, null, [graph, path], null)!);
+        }
         return (T)result!;
     }
 
@@ -119,6 +154,21 @@ internal static class ValueAccess
         }
         if (schema is ObjectSchema && value is InheritableObject obj && ReferenceEquals(schema, obj.Schema))
             return obj.Graph.Nodes[obj.Path];
+        if (value is ICollectionView collection)
+        {
+            var snapshot = collection.Snapshot;
+            if (Compatible(schema, snapshot.Schema))
+                return snapshot;
+        }
         throw new ArgumentException("値がスキーマと一致しません。オブジェクトは同じスキーマから生成してください。", nameof(value));
     }
+
+    private static bool Compatible(ValueSchema target, ValueSchema source) =>
+        ReferenceEquals(target, source) || (target, source) switch
+        {
+            (ScalarSchema a, ScalarSchema b) => a.Type == b.Type,
+            (ListSchema a, ListSchema b) => Compatible(a.Element, b.Element),
+            (DictionarySchema a, DictionarySchema b) => a.Key.Type == b.Key.Type && Compatible(a.Value, b.Value),
+            _ => false
+        };
 }

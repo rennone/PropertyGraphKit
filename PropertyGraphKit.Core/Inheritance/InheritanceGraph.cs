@@ -32,7 +32,7 @@ internal sealed class InheritanceGraph : IDisposable
     internal InheritanceContext Context { get; }
     internal Effective Current { get; private set; }
     internal Dictionary<string, Effective> Nodes { get; private set; }
-    internal Dictionary<string, object> Views { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<(string Path, Type Type), object> Views { get; } = new();
     internal event Action? Changed;
 
     internal InheritanceGraph(ObjectSchema schema, InheritanceGraph? parent, InheritanceContext? context)
@@ -50,7 +50,7 @@ internal sealed class InheritanceGraph : IDisposable
 
     internal static string FieldPath(string path, string id) => path + "/p:" + Uri.EscapeDataString(id);
     internal static string ItemPath(string path, Guid id) => path + "/e:" + id.ToString("N");
-    internal bool HasValue(string path) => _store.Values.ContainsKey(path)
+    internal bool HasValue(string path) => _store.Values.ContainsKey(path) || _store.Structures.ContainsKey(path)
         || _store.Values.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal))
         || _store.Structures.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal));
     internal bool HasStructure(string path) => _store.Structures.ContainsKey(path);

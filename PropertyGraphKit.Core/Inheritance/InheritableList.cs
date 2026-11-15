@@ -5,7 +5,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 
 /// <summary>構造の継承と要素値の継承を分離するリスト。取得だけでは差分や履歴を作らない。</summary>
-public sealed class InheritableList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChanged, INotifyPropertyChanged
+public sealed class InheritableList<T> : IList<T>, IReadOnlyList<T>, INotifyCollectionChanged, INotifyPropertyChanged, ICollectionView
 {
     private readonly InheritanceGraph _graph;
     private readonly string _path;
@@ -14,6 +14,7 @@ public sealed class InheritableList<T> : IList<T>, IReadOnlyList<T>, INotifyColl
         _graph = graph; _path = path;
         graph.Changed += () =>
         {
+            if (!graph.Nodes.ContainsKey(path)) return;
             PropertyChanged?.Invoke(this, new(nameof(Count)));
             PropertyChanged?.Invoke(this, new("Item[]"));
             CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
@@ -23,6 +24,7 @@ public sealed class InheritableList<T> : IList<T>, IReadOnlyList<T>, INotifyColl
     public event NotifyCollectionChangedEventHandler? CollectionChanged;
     public event PropertyChangedEventHandler? PropertyChanged;
     private Effective Node => _graph.Nodes[_path];
+    Effective ICollectionView.Snapshot => Node;
     public int Count => Node.Entries.Count;
     public bool IsReadOnly => false;
     public bool HasStructureOverride => _graph.HasStructure(_path);
