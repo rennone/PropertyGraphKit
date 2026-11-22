@@ -16,9 +16,10 @@ WPF のレベルエディターやプロパティパネル向けに、階層デ�
 | `PropertyGraphKit.Samples` | 型付きモデルと動的スキーマを使った継承・編集のコンソールサンプル |
 | `PropertyGraphKit.Test` | コアの編集モデル、継承、Undo/Redo、生成された型の動作を検証するテスト |
 | `PropertyGraphKit.Generators.Test` | 生成コードと Generator 診断のテスト |
-| `PropertyGraphKit.Wpf` | WPF 連携用のプロジェクト枠 |
+| `PropertyGraphKit.Wpf` | スキーマベースの継承モデルを表示・編集する WPF 詳細パネル |
+| `PropertyGraphKit.Wpf.Samples` | 親 Prefab と子インスタンスを並べて編集する WPF サンプル |
 
-`Document` ベースの編集と `InheritanceContext` ベースの編集は、それぞれ独立した履歴を持ちます。継承オブジェクトの実効値は、ローカルの上書き、親の実効値、スキーマ既定値の順で解決します。リスト・辞書では、要素の値と構造を個別に上書きできます。
+`Document.InheritanceContext` を継承オブジェクトに渡すと、ハンドルと継承オブジェクトの編集を一つの履歴で取り消せます。単独で作った `InheritanceContext` は独立した履歴を持ちます。継承オブジェクトの実効値は、ローカルの上書き、優先順のアセット、親の実効値、スキーマ既定値の順で解決します。リスト・辞書では、要素の値と構造を個別に上書きできます。
 
 ## ビルドと実行
 
@@ -30,9 +31,31 @@ dotnet test PropertyGraphKit.sln --no-build
 dotnet run --project PropertyGraphKit.Samples
 ```
 
+## WPF の詳細パネル
+
+Windows で次のコマンドを実行すると、同じドキュメントに属する親 Prefab と子インスタンスを並べて表示します。
+
+```powershell
+dotnet run --project PropertyGraphKit.Wpf.Samples
+```
+
+親の `A` を編集して「適用」を押すと、上書きのない子の `A` が追従します。子の `A` を編集するとその行だけ上書きされ、「上書き解除」で親の値に戻ります。画面上部の「元に戻す」「やり直す」は親子の操作を適用順に扱います。「親のリストに要素を追加」を押すと、両方のパネルに要素のフィールドが表示されます。
+
+子の「Asset から A に 42 を供給」を有効にすると、子の上書きがないときは親より先に Asset の値が使われます。チェックを外すと親の値に戻ります。
+
+自分の WPF プロジェクトでは `PropertyGraphKit.Wpf` を参照し、`DetailPanel.Model` に `InheritableObject` を設定します。入れ子やリスト・辞書の実効値は、スカラーのパスごとに表示します。
+
+```xml
+<wpf:DetailPanel xmlns:wpf="clr-namespace:PropertyGraphKit.Wpf;assembly=PropertyGraphKit.Wpf"
+                 Model="{Binding SelectedModel}" />
+```
+
+モデルは呼び出し側が所有し、利用を終えたら破棄してください。複数のパネルで編集履歴を共有する場合は、各モデルに同じ `Document.InheritanceContext` を渡します。
+
 ## ドキュメント
 
 - [サンプル](PropertyGraphKit.Samples/README.md) のモデルと実行例から、値の上書き・解除や Undo/Redo を確認できます。
 - [継承オブジェクトの利用方法](INHERITANCE.md) に、Source Generator の参照方法、動的スキーマ、コレクション、通知の詳細があります。
 - [要件定義](SPEC.md) に、詳細パネル向けのデータモデルと編集要件をまとめています。
+- [開発計画と結果](ROADMAP.md) に、実装した範囲と表示行の通知計測をまとめています。
 - [作業ルール](AGENTS.md) に、変更箇所の判断と検証手順をまとめています。

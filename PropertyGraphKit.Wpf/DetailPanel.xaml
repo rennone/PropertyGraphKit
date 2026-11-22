@@ -1,0 +1,106 @@
+<UserControl x:Class="PropertyGraphKit.Wpf.DetailPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:PropertyGraphKit.Wpf">
+    <UserControl.Resources>
+        <local:ScalarTextConverter x:Key="ScalarText" />
+        <local:NullableScalarVisibilityConverter x:Key="NullableScalarVisibility" />
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="28" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl x:Name="PropertyRows" Grid.IsSharedSizeScope="True">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
+                            BorderThickness="0,0,0,1" Padding="0,7">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Apply" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Null" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="Clear" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                <TextBlock FontSize="11"
+                                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="上書きなし" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasOverride}" Value="True">
+                                                    <Setter Property="Text" Value="上書きあり" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock DockPanel.Dock="Right" Text="null" Margin="6,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Value}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBox x:Name="ValueInput" MinWidth="40" Padding="4,2"
+                                         AutomationProperties.Name="{Binding Name}"
+                                         Text="{Binding Value, Mode=OneWay, Converter={StaticResource ScalarText}}"
+                                         KeyDown="ValueInput_KeyDown" />
+                            </DockPanel>
+
+                            <Button Grid.Column="2" Content="適用" Style="{StaticResource RowButton}"
+                                    VerticalAlignment="Center" Click="Apply_Click"
+                                    CommandParameter="{Binding ElementName=ValueInput}" />
+                            <Button Grid.Column="3" Content="null" Style="{StaticResource RowButton}"
+                                    VerticalAlignment="Center" Click="SetNull_Click" ToolTip="値を null に設定"
+                                    Visibility="{Binding Schema.Type, Converter={StaticResource NullableScalarVisibility}}"
+                                    CommandParameter="{Binding ElementName=ValueInput}" />
+                            <Button Grid.Column="4" Content="上書き解除" Style="{StaticResource RowButton}"
+                                    VerticalAlignment="Center" Click="Clear_Click"
+                                    IsEnabled="{Binding HasOverride}"
+                                    CommandParameter="{Binding ElementName=ValueInput}" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4"
+                                       Margin="0,5,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"
+                                       Text="{Binding ElementName=ValueInput, Path=(Validation.Errors)[0].ErrorContent}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ElementName=ValueInput, Path=(Validation.HasError)}"
+                                                         Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>

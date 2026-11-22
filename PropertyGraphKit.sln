@@ -12,6 +12,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Generators
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Samples", "PropertyGraphKit.Samples\PropertyGraphKit.Samples.csproj", "{4C639C8D-8294-4AA2-AD80-CDA12EC06D7F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PropertyGraphKit.Wpf.Samples", "PropertyGraphKit.Wpf.Samples\PropertyGraphKit.Wpf.Samples.csproj", "{C2C10420-C8C8-4AF9-875D-9FA159AF6333}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -42,5 +44,9 @@ Global
 		{4C639C8D-8294-4AA2-AD80-CDA12EC06D7F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4C639C8D-8294-4AA2-AD80-CDA12EC06D7F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4C639C8D-8294-4AA2-AD80-CDA12EC06D7F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2C10420-C8C8-4AF9-875D-9FA159AF6333}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2C10420-C8C8-4AF9-875D-9FA159AF6333}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2C10420-C8C8-4AF9-875D-9FA159AF6333}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2C10420-C8C8-4AF9-875D-9FA159AF6333}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

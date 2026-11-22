@@ -85,6 +85,7 @@ WPFのレベルエディタ等で使用する「詳細パネル」向けに、�
 - Value OverrideがONの場合はソースを無視する
 - Structure OverrideがONの場合はソースの構造変更を無視する
 - Sourceは必要に応じて「構造」も提供できる（配列サイズ等）
+- 詳細パネルで使うスキーマベースのモデルでは、`SetAssetSources` に渡す順序で Asset を参照する。値の欠落は次のソースへ進み、明示的な null は値として採用する。コレクションの構造と要素内の値は個別に解決し、同じ要素 ID で値リンクを維持する。[Asset と Prefab の解決規則](INHERITANCE.md#アセットと-prefab-の併用)
 
 ---
 
@@ -92,7 +93,7 @@ WPFのレベルエディタ等で使用する「詳細パネル」向けに、�
 
 ### 編集の基本原則
 - 生の構造体・配列・スカラーを「可変参照として直接返さない」
-- 編集は必ずHandle経由で行う
+- `PropertyData` の編集は Handle 経由で行い、スキーマベースのモデルの編集は生成アクセサーや `PropertyInspection` などの編集 API を使う
 - copy-on-write（ローカル実体化）は getter で行わず、書き込み操作時のみ実行する
 - Undo/RedoはDocument単位で統合し、詳細パネル以外（別ウィンドウ/プラグイン）操作も同一スタックに積む
 
@@ -108,6 +109,9 @@ WPFのレベルエディタ等で使用する「詳細パネル」向けに、�
 
 ### Undo/Redo要件
 - UndoコマンドはDo/Undoが対になる
+- `Document` はハンドルによる編集と、`Document.InheritanceContext` を渡したスキーマベースのモデルによる編集を、適用順に一つの履歴で管理する
+- `Document.Undo` / `Document.Redo` と共有コンテキストの Undo/Redo は同じ履歴を操作する。単独で生成した `InheritanceContext` は独立した履歴を持つ
+- `Document.InheritanceContext.RunTransaction(Action)` はモデルの編集と `Document.Apply` を一つの履歴にまとめる。失敗時は適用済みの編集を逆順に取り消し、既存の Redo 履歴を保持する
 - 「実体化（ローカル化）」は単独コマンドとして積まない
   - 必ずユーザー操作（Set/Remove/Insert等）のコマンド内に内包し、Undoで元に戻せるよう記録する
 - 配列構造操作は、要素数が小さい前提（~100）ではスナップショット方式も許容
@@ -115,6 +119,8 @@ WPFのレベルエディタ等で使用する「詳細パネル」向けに、�
 ---
 
 ## 通知要件（WPF連携の前提）
+- `Document.NodeChanged` はハンドルの操作・Undo・Redo・トランザクションの復元時に、変更後のノード ID を通知する。配列の構造編集では配列自身の ID を返す。履歴ボタンの更新には処理確定後の `Document.InheritanceContext.HistoryChanged` を使う。通知ハンドラーでは再入編集を行わず、例外を投げない。
+- スキーマベースのモデルを表示する場合は `PropertyInspection.Rows` でスカラーの実効値と上書き状態を取得できる。各行は変更された項目を通知し、配列の並べ替えでは要素 ID を基に同じ行を再利用する。表示終了時に `PropertyInspection.Dispose()` で購読を解除する。
 - WPF Bindingが依存するのは INotifyPropertyChanged / INotifyCollectionChanged
 - Documentは「変更の集約ハブ」として機能し、ChangedNodeId等の情報を外部に公開できる
 - DetailPanelViewModel等のUI層は Documentの変更を購読し、NodeId -> RowViewModel のマップで必要な行のみ更新する
