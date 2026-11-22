@@ -1,3 +1,4 @@
+using PropertyGraphKit.Core.Inheritance;
 using PropertyGraphKit.Core.PropertyData;
 
 namespace PropertyGraphKit.Core;
@@ -5,18 +6,24 @@ namespace PropertyGraphKit.Core;
 public sealed class Document
 {
     private readonly Dictionary<NodeId, PropertyDataBase> _nodes = new();
-    private readonly Stack<EditorCommand> _undo = new();
-    private readonly Stack<EditorCommand> _redo = new();
+    private readonly EditHistory _history = new();
 
     public Document(IReadOnlyList<IValueSource>? sources = null)
     {
         SourcesInPriorityOrder = sources ?? Array.Empty<IValueSource>();
+        InheritanceContext = new InheritanceContext(_history);
     }
 
     public IReadOnlyList<IValueSource> SourcesInPriorityOrder { get; }
 
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
+    /// <summary>このドキュメントのハンドルと編集履歴を共有する継承コンテキスト。</summary>
+    public InheritanceContext InheritanceContext { get; }
+
+    /// <summary>ハンドルの操作、取り消し、やり直しで値または構造を変更したノードを通知する。</summary>
+    public event Action<NodeId>? NodeChanged;
+
+    public bool CanUndo => _history.CanUndo;
+    public bool CanRedo => _history.CanRedo;
 
     public void Register(PropertyDataBase node)
     {
@@ -44,34 +51,11 @@ public sealed class Document
 
     public void Apply(EditorCommand command)
     {
-        command.Do(this);
-        _undo.Push(command);
-        _redo.Clear();
+        _history.Apply(
+            () => { command.Undo(this); NodeChanged?.Invoke(command.TargetId); },
+            () => { command.Do(this); NodeChanged?.Invoke(command.TargetId); });
     }
 
-    public bool Undo()
-    {
-        if (_undo.Count == 0)
-        {
-            return false;
-        }
-
-        var command = _undo.Pop();
-        command.Undo(this);
-        _redo.Push(command);
-        return true;
-    }
-
-    public bool Redo()
-    {
-        if (_redo.Count == 0)
-        {
-            return false;
-        }
-
-        var command = _redo.Pop();
-        command.Do(this);
-        _undo.Push(command);
-        return true;
-    }
+    public bool Undo() => _history.Undo();
+    public bool Redo() => _history.Redo();
 }

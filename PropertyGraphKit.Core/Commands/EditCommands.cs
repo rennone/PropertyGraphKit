@@ -4,31 +4,29 @@ namespace PropertyGraphKit.Core;
 
 public sealed class SetScalarOverrideCommand : EditorCommand
 {
-    private readonly NodeId _id;
     private readonly object? _value;
 
     private bool _oldHasOverride;
     private object? _oldValue;
 
-    public SetScalarOverrideCommand(NodeId id, object? value)
+    public SetScalarOverrideCommand(NodeId id, object? value) : base(id)
     {
-        _id = id;
         _value = value;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataScalar)document.GetNode(_id);
+        var node = (PropertyDataScalar)document.GetNode(TargetId);
         _oldHasOverride = node.IsOverrideSelf;
         _oldValue = node.LocalValue;
 
-        node.SetOverrideSelf(true);
         node.SetLocalValue(_value);
+        node.SetOverrideSelf(true);
     }
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataScalar)document.GetNode(_id);
+        var node = (PropertyDataScalar)document.GetNode(TargetId);
         node.SetOverrideSelf(_oldHasOverride);
         node.SetLocalValue(_oldValue);
     }
@@ -36,19 +34,16 @@ public sealed class SetScalarOverrideCommand : EditorCommand
 
 public sealed class ClearScalarOverrideCommand : EditorCommand
 {
-    private readonly NodeId _id;
-
     private bool _oldHasOverride;
     private object? _oldValue;
 
-    public ClearScalarOverrideCommand(NodeId id)
+    public ClearScalarOverrideCommand(NodeId id) : base(id)
     {
-        _id = id;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataScalar)document.GetNode(_id);
+        var node = (PropertyDataScalar)document.GetNode(TargetId);
         _oldHasOverride = node.IsOverrideSelf;
         _oldValue = node.LocalValue;
 
@@ -58,7 +53,7 @@ public sealed class ClearScalarOverrideCommand : EditorCommand
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataScalar)document.GetNode(_id);
+        var node = (PropertyDataScalar)document.GetNode(TargetId);
         node.SetOverrideSelf(_oldHasOverride);
         node.SetLocalValue(_oldValue);
     }
@@ -66,21 +61,19 @@ public sealed class ClearScalarOverrideCommand : EditorCommand
 
 public sealed class SetArrayStructureOverrideCommand : EditorCommand
 {
-    private readonly NodeId _id;
     private readonly bool _enabled;
 
     private bool _oldEnabled;
     private List<PropertyDataBase>? _oldLocal;
 
-    public SetArrayStructureOverrideCommand(NodeId id, bool enabled)
+    public SetArrayStructureOverrideCommand(NodeId id, bool enabled) : base(id)
     {
-        _id = id;
         _enabled = enabled;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
         _oldEnabled = node.IsOverrideSelf;
         _oldLocal = node.LocalElements.ToList();
 
@@ -93,7 +86,7 @@ public sealed class SetArrayStructureOverrideCommand : EditorCommand
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
         node.SetOverrideSelf(_oldEnabled);
         node.ClearLocalElements();
         if (_oldLocal is not null)
@@ -106,47 +99,39 @@ public sealed class SetArrayStructureOverrideCommand : EditorCommand
     }
 }
 
-public sealed class AddArrayElementCommand : EditorCommand
+/// <summary>構造編集の前の状態と、初回の書き込みで作ったソース要素を保持する。</summary>
+internal sealed class ArrayEditSnapshot
 {
-    private readonly NodeId _id;
-    private readonly PropertyDataBase _item;
+    private bool _wasOverridden;
+    private PropertyDataBase[] _previous = [];
+    private PropertyDataScalar[]? _inherited;
 
-    private bool _oldEnabled;
-    private List<PropertyDataBase>? _oldLocal;
-
-    public AddArrayElementCommand(NodeId id, PropertyDataBase item)
+    internal void Prepare(
+        Document document, PropertyDataArray node, int? index = null, bool allowAppend = false)
     {
-        _id = id;
-        _item = item;
-    }
-
-    internal override void Do(Document document)
-    {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        (_oldEnabled, _oldLocal) = MaterializeIfNeeded(document, node);
-        node.AddLocalElement(_item);
-        document.Register(_item);
-    }
-
-    internal override void Undo(Document document)
-    {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        RestoreSnapshot(node, _oldEnabled, _oldLocal);
-    }
-
-    internal static (bool oldEnabled, List<PropertyDataBase>? oldLocal) MaterializeIfNeeded(Document document, PropertyDataArray node)
-    {
-        var oldEnabled = node.IsOverrideSelf;
-        var oldLocal = node.LocalElements.ToList();
-        if (!node.IsOverrideSelf)
+        _wasOverridden = node.IsOverrideSelf;
+        _previous = node.LocalElements.ToArray();
+        if (_wasOverridden)
         {
-            MaterializeFromSource(document, node);
+            ValidateIndex(index, allowAppend, node.LocalCount);
         }
-
-        return (oldEnabled, oldLocal);
+        else
+        {
+            // Redo でも初回と同じノードを使用し、後続の値編集が参照する ID を維持する。
+            _inherited ??= ReadSource(document, node, index, allowAppend);
+            Install(node, _inherited, true);
+        }
     }
 
-    internal static void MaterializeFromSource(Document document, PropertyDataArray node)
+    private static void ValidateIndex(int? index, bool allowAppend, int count)
+    {
+        if (index is int position && (position < 0 || position > count || (position == count && !allowAppend)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+    }
+
+    private static PropertyDataScalar[] ReadSource(Document document, PropertyDataArray node, int? index, bool allowAppend)
     {
         var path = node.GetPathFromRoot();
         IReadOnlyList<object?> sourceValues = Array.Empty<object?>();
@@ -159,29 +144,25 @@ public sealed class AddArrayElementCommand : EditorCommand
             }
         }
 
-        node.ClearLocalElements();
-        foreach (var value in sourceValues)
-        {
-            node.AddLocalElement(CreateScalarNode(value));
-        }
-
-        node.SetOverrideSelf(true);
+        ValidateIndex(index, allowAppend, sourceValues.Count);
+        // すべての変換を先に済ませ、変換失敗時には配列と登録済みノードを変更しない。
+        var elements = sourceValues.Select(CreateScalarNode).ToArray();
+        foreach (var element in elements)
+            document.Register(element);
+        return elements;
     }
 
-    internal static void RestoreSnapshot(PropertyDataArray node, bool oldEnabled, List<PropertyDataBase>? oldLocal)
+    internal void Restore(PropertyDataArray node) => Install(node, _previous, _wasOverridden);
+
+    private static void Install(PropertyDataArray node, IEnumerable<PropertyDataBase> items, bool overridden)
     {
-        node.SetOverrideSelf(oldEnabled);
         node.ClearLocalElements();
-        if (oldLocal is not null)
-        {
-            foreach (var item in oldLocal)
-            {
-                node.AddLocalElement(item);
-            }
-        }
+        foreach (var item in items)
+            node.AddLocalElement(item);
+        node.SetOverrideSelf(overridden);
     }
 
-    internal static PropertyDataScalar CreateScalarNode(object? value)
+    private static PropertyDataScalar CreateScalarNode(object? value)
     {
         PropertyDataScalar node = value switch
         {
@@ -196,57 +177,77 @@ public sealed class AddArrayElementCommand : EditorCommand
     }
 }
 
+public sealed class AddArrayElementCommand : EditorCommand
+{
+    private readonly PropertyDataBase _item;
+
+    private readonly ArrayEditSnapshot _snapshot = new();
+
+    public AddArrayElementCommand(NodeId id, PropertyDataBase item) : base(id)
+    {
+        _item = item;
+    }
+
+    internal override void Do(Document document)
+    {
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Prepare(document, node);
+        node.AddLocalElement(_item);
+        document.Register(_item);
+    }
+
+    internal override void Undo(Document document)
+    {
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Restore(node);
+    }
+}
+
 public sealed class InsertArrayElementCommand : EditorCommand
 {
-    private readonly NodeId _id;
     private readonly int _index;
     private readonly PropertyDataBase _item;
 
-    private bool _oldEnabled;
-    private List<PropertyDataBase>? _oldLocal;
+    private readonly ArrayEditSnapshot _snapshot = new();
 
-    public InsertArrayElementCommand(NodeId id, int index, PropertyDataBase item)
+    public InsertArrayElementCommand(NodeId id, int index, PropertyDataBase item) : base(id)
     {
-        _id = id;
         _index = index;
         _item = item;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Prepare(document, node, _index, allowAppend: true);
         node.InsertLocalElement(_index, _item);
         document.Register(_item);
     }
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Restore(node);
     }
 }
 
 public sealed class ReplaceArrayAtCommand : EditorCommand
 {
-    private readonly NodeId _id;
     private readonly int _index;
     private readonly PropertyDataBase _newValue;
 
-    private bool _oldEnabled;
-    private List<PropertyDataBase>? _oldLocal;
+    private readonly ArrayEditSnapshot _snapshot = new();
 
-    public ReplaceArrayAtCommand(NodeId id, int index, PropertyDataBase newValue)
+    public ReplaceArrayAtCommand(NodeId id, int index, PropertyDataBase newValue) : base(id)
     {
-        _id = id;
         _index = index;
         _newValue = newValue;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Prepare(document, node, _index);
         node.RemoveLocalAt(_index);
         node.InsertLocalElement(_index, _newValue);
         document.Register(_newValue);
@@ -254,61 +255,54 @@ public sealed class ReplaceArrayAtCommand : EditorCommand
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Restore(node);
     }
 }
 
 public sealed class ClearArrayCommand : EditorCommand
 {
-    private readonly NodeId _id;
+    private readonly ArrayEditSnapshot _snapshot = new();
 
-    private bool _oldEnabled;
-    private List<PropertyDataBase>? _oldLocal;
-
-    public ClearArrayCommand(NodeId id)
+    public ClearArrayCommand(NodeId id) : base(id)
     {
-        _id = id;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Prepare(document, node);
         node.ClearLocalElements();
     }
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Restore(node);
     }
 }
 
 public sealed class RemoveArrayAtCommand : EditorCommand
 {
-    private readonly NodeId _id;
     private readonly int _index;
 
-    private bool _oldEnabled;
-    private List<PropertyDataBase>? _oldLocal;
+    private readonly ArrayEditSnapshot _snapshot = new();
 
-    public RemoveArrayAtCommand(NodeId id, int index)
+    public RemoveArrayAtCommand(NodeId id, int index) : base(id)
     {
-        _id = id;
         _index = index;
     }
 
     internal override void Do(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        (_oldEnabled, _oldLocal) = AddArrayElementCommand.MaterializeIfNeeded(document, node);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Prepare(document, node, _index);
         node.RemoveLocalAt(_index);
     }
 
     internal override void Undo(Document document)
     {
-        var node = (PropertyDataArray)document.GetNode(_id);
-        AddArrayElementCommand.RestoreSnapshot(node, _oldEnabled, _oldLocal);
+        var node = (PropertyDataArray)document.GetNode(TargetId);
+        _snapshot.Restore(node);
     }
 }

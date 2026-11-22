@@ -2,8 +2,10 @@ using PropertyGraphKit.Core.PropertyData;
 
 namespace PropertyGraphKit.Core;
 
+using System.Buffers.Binary;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 
 public readonly record struct NodeId(Guid Value)
 {
@@ -26,6 +28,10 @@ public enum ScalarKind
 
 public abstract class EditorCommand
 {
+    internal NodeId TargetId { get; }
+
+    protected EditorCommand() { }
+    private protected EditorCommand(NodeId id) => TargetId = id;
     internal abstract void Do(Document document);
     internal abstract void Undo(Document document);
 }
@@ -146,13 +152,20 @@ internal sealed class SourceScalarHandle : IScalarHandle
     private readonly ScalarKind _kind;
     private readonly object? _value;
 
-    public SourceScalarHandle(ScalarKind kind, object? value)
+    public SourceScalarHandle(NodeId arrayId, int index, ScalarKind kind, object? value)
     {
+        // ソースが要素 ID を持たないため、配列内の位置をハンドルの識別に使う。
+        Span<byte> identity = stackalloc byte[16 + sizeof(int)];
+        arrayId.Value.TryWriteBytes(identity);
+        BinaryPrimitives.WriteInt32LittleEndian(identity[16..], index);
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(identity, hash);
+        Id = new NodeId(new Guid(hash[..16]));
         _kind = kind;
         _value = value;
     }
 
-    public NodeId Id => default;
+    public NodeId Id { get; }
     public PropertyKind Kind => PropertyKind.Scalar;
     public ScalarKind ScalarKind => _kind;
     public bool HasOverride => false;
@@ -226,7 +239,7 @@ internal sealed class ArrayHandle : IArrayHandle, INodeBackedHandle
 
             var values = GetEffectiveSourceValues();
             var value = values[index];
-            return new SourceScalarHandle(GetScalarKind(value), value);
+            return new SourceScalarHandle(_node.Id, index, GetScalarKind(value), value);
         }
         set
         {
