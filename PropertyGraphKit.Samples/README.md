@@ -34,6 +34,8 @@ Source Generator が `Definition`、コンストラクター、各プロパテ�
 7. 生成スキーマと DynamicInheritableObject の共用
 8. 複数のプロパティ編集をまとめて取り消す
 9. 継承と上書きを反映した値の JSON 出力
+10. `Document.InheritanceContext` を使った生成モデルとハンドルの共通 Undo/Redo
+11. `InheritanceAsset` で一部のフィールドを供給し、同じ要素 ID の他のフィールドを Prefab から継承する
 
 生成コードはビルド後の `obj/Generated/` 以下で確認できます。
 スキーマを手書きする API と未対応の宣言形式は、ルートの `INHERITANCE.md` を参照してください。

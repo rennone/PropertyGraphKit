@@ -26,7 +26,8 @@ internal sealed class OverrideStore
 internal sealed class InheritanceGraph : IDisposable
 {
     private readonly InheritanceGraph? _parent;
-    private Dictionary<string, Effective> _sourceNodes;
+    private AssetLayers _assets = new();
+    private HashSet<string> _linkedItems = new(StringComparer.Ordinal);
     private OverrideStore _store = new();
     internal ObjectSchema Schema { get; }
     internal InheritanceContext Context { get; }
@@ -42,10 +43,9 @@ internal sealed class InheritanceGraph : IDisposable
         Schema = schema;
         _parent = parent;
         Context = context ?? new InheritanceContext();
-        Current = Resolve(schema, "", parent?.Current);
+        Current = Resolve(schema, "", parent?.Current, linked: true);
         Nodes = Flatten(Current);
-        _sourceNodes = parent?.Nodes ?? new();
-        if (parent is not null) parent.Changed += ParentChanged;
+        if (parent is not null) parent.Changed += SourceChanged;
     }
 
     internal static string FieldPath(string path, string id) => path + "/p:" + Uri.EscapeDataString(id);
@@ -54,6 +54,21 @@ internal sealed class InheritanceGraph : IDisposable
         || _store.Values.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal))
         || _store.Structures.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal));
     internal bool HasStructure(string path) => _store.Structures.ContainsKey(path);
+
+    internal void SetAssetSources(InheritanceAsset[] sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        var layers = new AssetLayers();
+        foreach (var asset in sources)
+        {
+            ArgumentNullException.ThrowIfNull(asset);
+            if (!ReferenceEquals(Schema, asset.Schema))
+                throw new ArgumentException("アセットにはルートと同じスキーマインスタンスを指定してください。", nameof(sources));
+            asset.AppendTo(layers);
+        }
+        _assets = layers;
+        SourceChanged();
+    }
 
     internal void SetValue<T>(string path, T value)
     {
@@ -112,36 +127,50 @@ internal sealed class InheritanceGraph : IDisposable
         Rebuild();
     }
 
-    private void ParentChanged()
+    private void SourceChanged()
     {
-        // 構造を固定した子だけが、親から消えた要素を保持する。
-        // 上書きとは別の退避値なので、親の Undo で要素が復帰すれば再び値リンクが働く。
-        var next = _store.Clone();
+        // 構造を固定した要素は、すべての継承元から ID が消えたときだけ、直前の実効値を保持する。
+        var previousLinks = _linkedItems;
+        var previousNodes = Nodes;
+        ResolveCurrent();
+        OverrideStore? next = null;
         foreach (var pair in _store.Structures)
         foreach (var entry in pair.Value)
         {
             var path = ItemPath(pair.Key, entry.Id);
-            if (_sourceNodes.ContainsKey(path) && !_parent!.Nodes.ContainsKey(path) && Nodes.TryGetValue(path, out var old))
-                next.Detached[path] = old;
+            if (previousLinks.Contains(path) && !_linkedItems.Contains(path) && previousNodes.TryGetValue(path, out var old))
+                (next ??= _store.Clone()).Detached[path] = old;
         }
-        _store = next;
-        _sourceNodes = _parent!.Nodes;
-        Rebuild();
+        if (next is not null)
+        {
+            _store = next;
+            ResolveCurrent();
+        }
+        Changed?.Invoke();
     }
 
     private void Rebuild()
     {
-        Current = Resolve(Schema, "", _parent?.Current);
-        Nodes = Flatten(Current);
+        ResolveCurrent();
         Changed?.Invoke();
     }
 
-    private Effective Resolve(ValueSchema schema, string path, Effective? source)
+    private void ResolveCurrent()
     {
-        if (source is null) _store.Detached.TryGetValue(path, out source);
+        _linkedItems = new(StringComparer.Ordinal);
+        Current = Resolve(Schema, "", _parent?.Current, linked: true);
+        Nodes = Flatten(Current);
+    }
+
+    private Effective Resolve(ValueSchema schema, string path, Effective? source, bool linked)
+    {
+        if (source is null && !linked) _store.Detached.TryGetValue(path, out source);
         if (schema is ScalarSchema scalar)
-            return new(schema, _store.Values.TryGetValue(path, out var value) ? value : source is not null ? source.Scalar : scalar.DefaultValue,
-                new Dictionary<string, Effective>(), Array.Empty<EffectiveEntry>());
+        {
+            if (!_store.Values.TryGetValue(path, out var value) && (!linked || !_assets.Values.TryGetValue(path, out value)))
+                value = source is not null ? source.Scalar : scalar.DefaultValue;
+            return new(schema, value, new Dictionary<string, Effective>(), Array.Empty<EffectiveEntry>());
+        }
         if (schema is ObjectSchema obj)
         {
             var fields = new Dictionary<string, Effective>(StringComparer.Ordinal);
@@ -149,17 +178,27 @@ internal sealed class InheritanceGraph : IDisposable
             {
                 Effective? child = null;
                 source?.Fields.TryGetValue(property.Id, out child);
-                fields.Add(property.Id, Resolve(property.Value, FieldPath(path, property.Id), child));
+                fields.Add(property.Id, Resolve(property.Value, FieldPath(path, property.Id), child, linked));
             }
             return new(schema, null, fields, Array.Empty<EffectiveEntry>());
         }
         var element = schema switch { ListSchema list => list.Element, DictionarySchema map => map.Value, _ => throw new InvalidOperationException() };
         var entries = _store.Structures.TryGetValue(path, out var local) ? local
+            : linked && _assets.Structures.TryGetValue(path, out var asset) ? asset
             : source?.Entries.Select(e => e.Identity).ToArray() ?? Array.Empty<Entry>();
         var inherited = source?.Entries.ToDictionary(e => e.Identity.Id);
-        return new(schema, null, new Dictionary<string, Effective>(), entries.Select(entry =>
-            new EffectiveEntry(entry, Resolve(element, ItemPath(path, entry.Id),
-                inherited is not null && inherited.TryGetValue(entry.Id, out var match) ? match.Value : null))).ToArray());
+        var resolved = new EffectiveEntry[entries.Length];
+        for (var index = 0; index < entries.Length; index++)
+        {
+            var entry = entries[index];
+            var itemPath = ItemPath(path, entry.Id);
+            EffectiveEntry? match = null;
+            inherited?.TryGetValue(entry.Id, out match);
+            var itemLinked = linked && (match is not null || _assets.Items.Contains(itemPath));
+            if (itemLinked) _linkedItems.Add(itemPath);
+            resolved[index] = new(entry, Resolve(element, itemPath, match?.Value, itemLinked));
+        }
+        return new(schema, null, new Dictionary<string, Effective>(), resolved);
     }
 
     private static Dictionary<string, Effective> Flatten(Effective root)
@@ -175,5 +214,5 @@ internal sealed class InheritanceGraph : IDisposable
         return nodes;
     }
 
-    public void Dispose() { if (_parent is not null) _parent.Changed -= ParentChanged; }
+    public void Dispose() { if (_parent is not null) _parent.Changed -= SourceChanged; }
 }

@@ -1,7 +1,7 @@
 # スキーマベースの継承オブジェクト
 
-`PropertyGraphKit.Core.Inheritance` は既存の `PropertyData` / `Document` と独立した実装です。
-実行時スキーマを共通コアとし、型付き C# クラスと DSL 等から生成した動的オブジェクトで利用できます。
+`PropertyGraphKit.Core.Inheritance` は実行時スキーマを共通コアとし、型付き C# クラスと DSL 等から生成した動的オブジェクトで利用できます。
+`Document.InheritanceContext` を使うと、既存の `PropertyData` のハンドルと編集履歴を共有できます。
 
 ## Source Generator を使う型付きクラス
 
@@ -162,7 +162,7 @@ instance.Set(300, "Health");
 
 ## 解決規則
 
-- 値は「ローカルの上書き → 親の実効値 → スキーマ既定値」の順で解決します。
+- 値は「ローカルの上書き → 優先順のアセット → 親の実効値 → スキーマ既定値」の順で解決します。
 - `null`、`0`、空文字、親と等しい値も明示的な上書きです。
 - スカラーは不変の値として扱える基本型、列挙型、文字列、decimal、Guid、日時等を使用します。
 - 構造体相当の複合データは `ObjectSchema` で定義し、フィールド単位で解決します。
@@ -170,12 +170,50 @@ instance.Set(300, "Health");
 - 辞書のキー追加・削除・RenameKey はキー構造を固定します。キー型はスカラーの型で定義します。
 - 各要素に Guid を付与し、配列インデックスや辞書キーが変化しても同じ親要素に値リンクします。
 - 既存要素の値変更は構造を固定しません。オブジェクトの代入は実効値をコピーし、配下を上書きします。
-- 構造を固定した子が保持する要素を親が削除すると、削除直前の子の実効値を退避します。
-  親で要素が Undo により復帰すると、その ID への値リンクを再開します。
+- 構造を固定した子が保持する要素の ID がすべての継承元から消えると、消える直前の子の実効値を退避します。
+  継承元に同じ ID が復帰すると、その ID への値リンクを再開します。
 - 構造の上書きを解除しても、要素 ID に対応する値の上書きは保持します。
 - 新しい要素へオブジェクトを追加した場合は実効値をコピーします。引数のオブジェクトと可変参照を共有しません。
 - リストや辞書を要素として追加・置換する場合も実効値をコピーし、コピーしたコレクションには新しい要素 ID を割り当てます。
   既存要素を置換しても外側のコレクションの構造は固定されません。空のコレクションによる置換も、要素の値の上書きとして解除できます。
+
+### アセットと Prefab の併用
+
+型付き・動的モデルのルートに `SetAssetSources` でアセットを優先度の高い順に設定できます。
+`InheritanceAsset` はルートと同じ `ObjectSchema` インスタンスから作り、供給する項目だけを指定します。
+次の例では「スキーマを手書きする型付きクラス」で定義した小文字のプロパティ ID を使用します。
+次の例では、前述の手書きの `Hoge` と `Child` を使用します。
+
+```csharp
+using var prefab = new Hoge { B = "Prefab" };
+using var entry = new Child { Score = 5 };
+prefab.Children.Add(entry);
+var id = prefab.Children.GetElementId(0);
+
+using var instance = new Hoge(prefab);
+var asset = new InheritanceAsset(Hoge.Definition);
+asset.Field("b").SetScalar(null); // 明示的な null を供給する
+asset.Field("children").Element(id).Field("score").SetScalar(10);
+instance.SetAssetSources(asset);
+
+// B は null。Children の構造は Prefab を継承し、同じ ID の Score は 10。
+```
+
+- `Field` に渡す文字列は `PropertySchema.Id` です。アセットで設定を省いた値は次のソースに進みます。
+  `SetScalar(null)` はスキーマが null を許容する値を明示的に供給します。
+- リスト順序や辞書キーは、コレクションごとに「ローカル構造 → 優先順のアセット → 親の実効構造 → 空」で解決します。
+  `SetList` には要素 ID を順に渡し、`SetDictionary` には要素 ID とキーの組を順に渡します。
+  空の一覧を指定すると、空の構造が供給されます。
+- 下位ソースから値を引き継ぐ要素には同じ `Guid` を指定します。Prefab のリストと辞書では `GetElementId` で取得できます。
+  アセットが追加する要素には、読み込み直しや並べ替えでも維持される ID を割り当ててください。
+  `Element` で供給する値は、アセットのいずれかの構造または Prefab の実効構造に同じ ID がある要素に適用されます。
+  `Element` の値設定だけでは、コレクションに要素を追加しません。
+- 構造を固定した子では、アセットや Prefab の構造に同じ ID がある間、未上書きの値はその ID を参照します。
+  ID がすべてのソースの構造から消えた場合は、消える直前の子の実効値を保持します。
+  Prefab の Undo やアセットの再設定により同じ ID が復帰すると、値リンクを再開します。
+- `SetAssetSources` は呼び出した時点の内容を取り込み、実効値の変更を派生先にも通知します。
+  アセットを変更したらルートへ再設定します。引数なしで呼ぶとアセットをすべて解除します。
+  アセットの再設定は外部ソースの更新であり、モデルの上書きや編集履歴を作りません。
 
 ## 編集・通知・ライフサイクル
 
@@ -188,11 +226,35 @@ instance.Set(300, "Health");
   トランザクションの入れ子と実行中の Undo/Redo は拒否します。
   変更通知は編集・復元のたびに発生します。通知ハンドラーでは例外を投げないでください。
 - オブジェクトは `INotifyPropertyChanged`、リストと辞書は加えて `INotifyCollectionChanged` を実装します。
-- 現段階ではルートの変更ごとに実効グラフを再計算し、既存ビューに全プロパティ変更 / コレクション Reset を通知します。
-  大規模データ向けの差分通知・最適化はまだ行っていません。
+- `InheritanceContext.HistoryChanged` は履歴の記録、Undo/Redo、編集を伴うトランザクションの完了後に発生します。
+  ハンドラーから完了後の `CanUndo` と `CanRedo` を参照できます。
+- ルートの変更ごとに実効グラフを再計算し、既存のモデルビューに全プロパティ変更やコレクション Reset を通知します。
+- 詳細パネルでは `PropertyInspection.Rows` を購読できます。各行は名前、実効値、上書き状態のうち変化した項目を通知します。
+  コレクション要素の行は要素 ID で再利用します。表示を終了するときは `PropertyInspection.Dispose()` でモデルの購読を解除してください。
 - 単一スレッドから利用し、変更通知中の再入編集は行わないでください。
 - 利用終了時にルートを Dispose して、親の変更通知の購読を解除してください。
   Dispose 後はそのルートと配下のビューを利用しないでください。
+
+### Document の編集履歴を共有する
+
+型付きモデルの生成コンストラクター、手書きの型付きモデル、動的モデルに
+`Document.InheritanceContext` を渡すと、`Document` がモデルとハンドルの編集を適用順に管理します。
+`Document` と共有コンテキストのどちらからも、同じ操作を Undo/Redo できます。
+
+```csharp
+using PropertyGraphKit.Core;
+
+var document = new Document();
+using var parent = new Hoge(null, document.InheritanceContext);
+using var child = new Hoge(parent, document.InheritanceContext);
+child.A = 20;
+document.Undo(); // A の上書きを取り消す
+```
+
+共有コンテキストで `RunTransaction` を実行すると、同じ `Document` のハンドルによる編集
+（`Document.Apply`）もトランザクションに含まれます。失敗時は適用済みの操作を逆順に取り消し、
+既存の Redo 履歴を保持します。トランザクション中は両方の入口で Undo/Redo を拒否します。
+`new InheritanceContext()` で作ったコンテキストは独立した履歴を持ちます。
 
 ## 実効値を JSON に出力する
 
@@ -207,9 +269,8 @@ instance.Set(300, "Health");
 
 ## 現段階の範囲
 
-単一の親を持つ継承チェーン、動的スキーマ、型付きアクセサー、スカラー / オブジェクト要素の
+単一の親を持つ継承チェーンと優先順のアセット、動的スキーマ、型付きアクセサー、スカラー / オブジェクト要素の
 リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知、
 partial プロパティからの Source Generator を実装しています。
 
-DSL の構文解析、編集状態の保存・復元、スキーマ移行、複数ソースの優先順位解決は今後の対象です。
-既存の `Document` とは履歴を共用していません。
+DSL の構文解析、編集状態の保存・復元、スキーマ移行は今後の対象です。

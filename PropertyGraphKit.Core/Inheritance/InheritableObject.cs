@@ -31,6 +31,14 @@ public class InheritableObject : INotifyPropertyChanged, IDisposable
     public void ClearOverride(string name) => Graph.ClearValue(PropertyPath(name));
     public T GetObject<T>([CallerMemberName] string name = "") where T : InheritableObject => Get<T>(name);
 
+    /// <summary>優先順のアセットをルートに設定し、その時点の内容を継承元として取り込む。</summary>
+    public void SetAssetSources(params InheritanceAsset[] sources)
+    {
+        if (!_ownsGraph)
+            throw new InvalidOperationException("アセットはルートオブジェクトに設定してください。");
+        Graph.SetAssetSources(sources);
+    }
+
     public InheritableList<T> GetList<T>([CallerMemberName] string name = "")
     {
         var path = PropertyPath(name);
