@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using PropertyGraphKit.Core.Inheritance;
 using PropertyGraphKit.Samples.Models;
 
@@ -75,6 +77,12 @@ edits.RunTransaction(() =>
 Expect(edits.UndoCount == undoCount + 1, "複数の編集を一つの履歴にまとめる");
 Expect(edits.Undo() && parent.A == 10 && child.Settings.Power == 50, "一度の Undo で両方の値を元に戻す");
 Console.WriteLine($"まとめて取り消し: 親 A={parent.A}, 子 Power={child.Settings.Power}");
+
+// 9. 継承と上書きを反映した値を JSON として出力する。
+using var jsonStream = new MemoryStream();
+using (var writer = new Utf8JsonWriter(jsonStream))
+    InheritanceJson.WriteEffective(writer, child);
+Console.WriteLine($"実効値 JSON: {Encoding.UTF8.GetString(jsonStream.ToArray())}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
 
 static void Expect(bool condition, string behavior)
