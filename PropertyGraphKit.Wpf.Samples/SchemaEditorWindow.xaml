@@ -1,0 +1,52 @@
+<Window x:Class="PropertyGraphKit.Wpf.Samples.SchemaEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wpf="clr-namespace:PropertyGraphKit.Wpf;assembly=PropertyGraphKit.Wpf"
+        Title="PropertyGraphKit — JSON スキーマ編集" Width="1080" Height="640"
+        MinWidth="850" MinHeight="420" WindowStartupLocation="CenterOwner" xml:lang="ja-JP"
+        Background="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
+    <Window.Resources>
+        <Style x:Key="ToolbarButton" TargetType="Button">
+            <Setter Property="Padding" Value="13,5" />
+            <Setter Property="Margin" Value="0,0,8,5" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+        <Style TargetType="GroupBox">
+            <Setter Property="Padding" Value="12,6,12,10" />
+            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+            <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <WrapPanel Margin="0,0,0,10">
+            <Button Content="定義を開く…" Click="OpenSchema_Click" Style="{StaticResource ToolbarButton}" />
+            <Button Content="編集状態を開く…" Click="OpenWorkspace_Click" Style="{StaticResource ToolbarButton}" />
+            <Button x:Name="SaveButton" Content="保存…" Click="Save_Click" Style="{StaticResource ToolbarButton}" />
+            <Button x:Name="UndoButton" Content="元に戻す" Click="Undo_Click" Style="{StaticResource ToolbarButton}" />
+            <Button x:Name="RedoButton" Content="やり直す" Click="Redo_Click" Style="{StaticResource ToolbarButton}" />
+        </WrapPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <GroupBox Header="親 Prefab">
+                <wpf:DetailPanel x:Name="ParentPanel" />
+            </GroupBox>
+            <GroupBox Grid.Column="2" Header="子インスタンス">
+                <wpf:DetailPanel x:Name="ChildPanel" />
+            </GroupBox>
+        </Grid>
+
+        <TextBlock x:Name="Status" Grid.Row="2" Margin="0,12,0,0" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+</Window>

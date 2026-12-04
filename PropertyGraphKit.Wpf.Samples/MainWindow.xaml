@@ -26,6 +26,7 @@
 
         <DockPanel Margin="0,0,0,16" LastChildFill="True">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Content="JSON スキーマ編集" Click="OpenSchemaEditor_Click" Style="{StaticResource ToolbarButton}" />
                 <Button Content="親のリストに要素を追加" Click="AddItem_Click" Style="{StaticResource ToolbarButton}" />
                 <Button x:Name="UndoButton" Content="元に戻す" Click="Undo_Click" Style="{StaticResource ToolbarButton}" />
                 <Button x:Name="RedoButton" Content="やり直す" Click="Redo_Click" Style="{StaticResource ToolbarButton}" />

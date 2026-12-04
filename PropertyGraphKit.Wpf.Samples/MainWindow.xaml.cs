@@ -35,6 +35,9 @@ public partial class MainWindow : Window
     private void Undo_Click(object sender, RoutedEventArgs e) => _document.Undo();
     private void Redo_Click(object sender, RoutedEventArgs e) => _document.Redo();
 
+    private void OpenSchemaEditor_Click(object sender, RoutedEventArgs e)
+        => new SchemaEditorWindow { Owner = this }.ShowDialog();
+
     private void UseAsset_Click(object sender, RoutedEventArgs e)
         => _child.SetAssetSources(UseAsset.IsChecked == true ? [_asset] : []);
 

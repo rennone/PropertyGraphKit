@@ -55,6 +55,17 @@ dotnet run --project PropertyGraphKit.Wpf.Samples
 
 モデルは呼び出し側が所有し、利用を終えたら破棄してください。複数のパネルで編集履歴を共有する場合は、各モデルに同じ `Document.InheritanceContext` を渡します。
 
+### 外部スキーマを使った編集と保存
+
+上部の「JSON スキーマ編集」を選ぶと、同梱の `Enemy.json` から作った親子モデルを開きます。
+「定義を開く…」で別のスキーマに切り替え、親と子の実効値やリスト構造を編集できます。
+「保存…」は定義と親子の編集差分を一つの `.pgk.json` にまとめます。「編集状態を開く…」でそのファイルを選ぶと、
+開き直した親子の継承、上書き、リスト順序、要素 ID を復元し、その時点から新しい Undo/Redo 履歴を開始します。
+表示される `*` は最後の保存または読み込み以降に編集操作があったことを示します。
+
+自分の定義を用意する場合は、[JSON の定義方法](INHERITANCE.md#json-からスキーマを読み込む) と
+[サンプル定義](PropertyGraphKit.Samples/Schemas/Enemy.json) を参照してください。
+
 ## ドキュメント
 
 - [サンプル](PropertyGraphKit.Samples/README.md) のモデルと実行例から、値の上書き・解除や Undo/Redo を確認できます。
