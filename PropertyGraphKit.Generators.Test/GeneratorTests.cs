@@ -187,6 +187,20 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void 正でないスキーマのバージョンを診断で拒否する()
+    {
+        // Arrange（準備）
+        const string source = "[Inheritable(Version = 0)] public partial class Model : InheritableObject { }";
+
+        // Act（実行）
+        var result = Generate(source);
+
+        // Assert（検証）
+        Assert.Contains(result.Errors, error => error.Id == "PGK004");
+        Assert.Equal(0, result.GeneratedCount);
+    }
+
+    [Fact]
     public void コレクションを経由する循環参照を診断で拒否する()
     {
         // Arrange（準備）

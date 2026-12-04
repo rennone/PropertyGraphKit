@@ -34,7 +34,19 @@ public sealed record PropertySchema(string Id, string Name, ValueSchema Value);
 /// <summary>DSL と型付きクラスで共用するオブジェクトの定義。</summary>
 public sealed class ObjectSchema : ValueSchema
 {
+    private readonly int _version = 1;
+
     public string Id { get; }
+    /// <summary>この定義で保存する編集状態の互換性バージョン。</summary>
+    public int Version
+    {
+        get => _version;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _version = value;
+        }
+    }
     public IReadOnlyList<PropertySchema> Properties { get; }
     internal Func<InheritableObject>? Factory { get; }
 

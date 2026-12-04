@@ -18,6 +18,9 @@ public sealed record InheritanceState(string SchemaId, string? ParentReference, 
     IReadOnlyList<SavedScalar> Values, IReadOnlyList<SavedStructure> Structures,
     IReadOnlyList<SavedDetachedElement> DetachedElements)
 {
+    /// <summary>取得元のスキーマのバージョン。バージョンを持たない既存データは 1。</summary>
+    public int SchemaVersion { get; init; } = 1;
+
     /// <summary>継承元の参照を指定し、現在の差分を履歴に触れずに取得する。</summary>
     public static InheritanceState Capture(InheritableObject model, string? parentReference = null,
         IReadOnlyList<string>? assetReferences = null)
@@ -35,7 +38,73 @@ public sealed record InheritanceState(string SchemaId, string? ParentReference, 
 
         var store = graph.CaptureOverrides();
         return new(model.Schema.Id, parentReference, assets, SaveValues(store), SaveStructures(store),
-            store.Detached.Select(pair => SaveDetached(pair.Key, pair.Value)).ToArray());
+            store.Detached.Select(pair => SaveDetached(pair.Key, pair.Value)).ToArray())
+        {
+            SchemaVersion = model.Schema.Version
+        };
+    }
+
+    /// <summary>登録した移行を順に適用し、指定したスキーマのバージョンの保存状態を返す。</summary>
+    public InheritanceState MigrateTo(ObjectSchema target, params InheritanceMigration[] migrations)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(migrations);
+        if (target.Id != SchemaId || SchemaVersion < 1 || SchemaVersion > target.Version)
+            throw InvalidState($"スキーマ '{SchemaId}' のバージョン {SchemaVersion} から '{target.Id}' のバージョン {target.Version} へ移行できません。");
+        if (SchemaVersion == target.Version)
+            return this;
+
+        var byVersion = new Dictionary<int, InheritanceMigration>();
+        foreach (var migration in migrations)
+        {
+            ArgumentNullException.ThrowIfNull(migration);
+            ArgumentNullException.ThrowIfNull(migration.Transform);
+            if (migration.FromVersion < 1 || migration.ToVersion <= migration.FromVersion)
+                throw InvalidState("移行元は 1 以上とし、移行先にはより新しいバージョンを指定してください。");
+            if (!byVersion.TryAdd(migration.FromVersion, migration))
+                throw InvalidState($"バージョン {migration.FromVersion} の移行が重複しています。");
+        }
+
+        // 変換を実行する前に、目的のバージョンまでの経路がそろっていることを確認する。
+        var steps = new List<InheritanceMigration>();
+        for (var version = SchemaVersion; version < target.Version;)
+        {
+            if (!byVersion.TryGetValue(version, out var step) || step.ToVersion > target.Version)
+                throw InvalidState($"バージョン {version} から {target.Version} までの移行が定義されていません。");
+            steps.Add(step);
+            version = step.ToVersion;
+        }
+
+        var state = this;
+        foreach (var step in steps)
+        {
+            var result = step.Transform(state) ?? throw InvalidState("移行は保存状態を返してください。");
+            if (result.SchemaId != SchemaId || result.SchemaVersion != step.FromVersion)
+                throw InvalidState("移行処理の中でスキーマ ID やバージョンを変更できません。");
+            state = result with { SchemaVersion = step.ToVersion };
+        }
+        return state;
+    }
+
+    /// <summary>値、構造、退避された要素とその子孫の保存パスを一括で変換する。</summary>
+    public InheritanceState RemapPaths(Func<string, string> map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        SavedScalar[] MapValues(IReadOnlyList<SavedScalar> values) =>
+            values.Select(value => value with { Path = map(value.Path) }).ToArray();
+        SavedStructure[] MapStructures(IReadOnlyList<SavedStructure> structures) =>
+            structures.Select(structure => structure with { Path = map(structure.Path) }).ToArray();
+        return this with
+        {
+            Values = MapValues(Values),
+            Structures = MapStructures(Structures),
+            DetachedElements = DetachedElements.Select(element => element with
+            {
+                Path = map(element.Path),
+                Values = MapValues(element.Values),
+                Structures = MapStructures(element.Structures)
+            }).ToArray()
+        };
     }
 
     /// <summary>解決した親で新しいルートを生成し、アセットと差分を復元する。</summary>
@@ -45,6 +114,8 @@ public sealed record InheritanceState(string SchemaId, string? ParentReference, 
         Func<object, Type, object?>? decodeScalar = null) where T : InheritableObject
     {
         ArgumentNullException.ThrowIfNull(createRoot);
+        if (SchemaVersion < 1)
+            throw InvalidState("保存バージョンは 1 以上にしてください。");
         var references = AssetReferences.ToArray();
         ValidateReferences(ParentReference, references);
         var parent = ParentReference is { } reference
@@ -60,6 +131,8 @@ public sealed record InheritanceState(string SchemaId, string? ParentReference, 
         {
             if (!ReferenceEquals(model.Graph.Parent, parent?.Graph) || model.Schema.Id != SchemaId)
                 throw InvalidState("復元先のスキーマ ID と親を保存状態に一致させてください。");
+            if (model.Schema.Version != SchemaVersion)
+                throw InvalidState($"保存バージョン {SchemaVersion} は復元先のバージョン {model.Schema.Version} と一致しません。");
             var store = ReadOverrides(model.Schema, Values, Structures, decodeScalar);
             foreach (var detached in DetachedElements)
             {

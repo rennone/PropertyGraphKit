@@ -61,6 +61,7 @@ var schema = Hoge.Definition; // 動的 API でも共用できる
 ### 属性と宣言の制約
 
 - `[Inheritable]` のスキーマ ID は、省略すると完全修飾クラス名になります。
+- `[Inheritable("example.hoge", Version = 2)]` のように、保存状態の互換性バージョンを指定できます。省略時は 1 です。
 - `[InheritableProperty("id")]` で安定したプロパティ ID を指定します。省略時はプロパティ名です。
 - `[DefaultValue(...)]` でスカラーの既定値を指定します。null、文字列、数値、列挙型等の定数に対応します。
   既定値はスキーマから供給され、読み取りだけでは上書きや履歴になりません。
@@ -77,7 +78,7 @@ var schema = Hoge.Definition; // 動的 API でも共用できる
 | PGK001 | 非対応のクラス宣言、手動コンストラクターや Definition との競合 |
 | PGK002 | partial の不足、不正なアクセサー、コレクション全体の代入等 |
 | PGK003 | 未対応の型 |
-| PGK004 | ID の重複・空文字、不正な既定値 |
+| PGK004 | ID の重複・空文字、正でないバージョン、不正な既定値 |
 | PGK005 | 循環するスキーマ |
 
 実行例は `PropertyGraphKit.Samples` にあります。
@@ -158,7 +159,7 @@ instance.Set(300, "Health");
 
 プロパティ名はアクセス用、プロパティ ID は差分の識別用です。
 継承元と派生先は同じ `ObjectSchema` インスタンスを共有します。
-定義は構築後に変更せず、スキーマ移行は別途扱います。
+定義は構築後に変更せず、互換性のない変更は新しいバージョンのスキーマを定義します。[保存状態の移行](#保存状態の移行)
 
 ## 解決規則
 
@@ -298,10 +299,38 @@ using var restored = state.Restore(
 未知の ID、重複した要素 ID、スキーマと一致しない値はエラーになります。
 JSON を使った往復の実行例は [コンソールサンプル](PropertyGraphKit.Samples/Program.cs) にあります。
 
+### 保存状態の移行
+
+保存状態の `SchemaVersion` はルートの `ObjectSchema.Version` から取得します。省略された旧データは
+バージョン 1 として読み込みます。名前だけ変えてプロパティ ID と型が維持される場合は同じバージョンで開けます。
+ID や型などに互換性のない変更を行うときは、ルートのスキーマ ID を維持したまま、バージョンを上げます。
+入れ子のスキーマの変更で保存状態の互換性が変わる場合も、影響するルートのバージョンを上げます。
+動的スキーマでは `new ObjectSchema(...) { Version = 2 }`、生成型では `[Inheritable("id", Version = 2)]` で指定します。
+
+利用側が用意した `InheritanceMigration` を `MigrateTo` に渡します。複数バージョンにまたがる場合は
+移行元バージョンに従って適用されます。保存状態のバージョンは各変換の後にライブラリが更新します。
+古いバージョンの復元、逆方向への移行、途中の移行手順の欠落はエラーになります。
+
+```csharp
+var migration = new InheritanceMigration(1, 2, state =>
+    state.RemapPaths(path => path == "/p:health" ? "/p:hit-points" : path));
+
+var current = saved.MigrateTo(currentDefinition, migration);
+using var restored = current.Restore(parent => new DynamicInheritableObject(currentDefinition, parent));
+```
+
+`RemapPaths` は値・構造・退避要素のパスすべてに適用されます。コレクションの ID を変更する場合は
+子孫のパスも変換し、要素 GUID のセグメントは維持してください。値の型や辞書のキー型を変更する場合は、
+変換関数で保存値も変換します。パスや値の検証は復元時に行います。
+互換性のない変更で退避したオブジェクトにフィールドを追加する場合は、そのフィールドの値も移行処理で補います。
+
+親がある場合は移行済みの親を先に復元し、Asset は新しいスキーマで解決します。
+同じ ID の付いた要素は、読み込み直した後も同じ上流要素を参照します。
+
 ## 現段階の範囲
 
 単一の親を持つ継承チェーンと優先順のアセット、動的スキーマ、型付きアクセサー、スカラー / オブジェクト要素の
 リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知、
 partial プロパティからの Source Generator を実装しています。
 
-DSL の構文解析とスキーマ移行は今後の対象です。
+DSL の構文解析は今後の対象です。

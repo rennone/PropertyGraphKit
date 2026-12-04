@@ -131,6 +131,21 @@ Expect(reopenedInstance.Children.GetElementId(1) == instanceItemId, "並べ替�
 reopenedPrefab.Children[0].Name = "再読込後の親";
 Expect(reopenedInstance.A == 42 && reopenedInstance.Children[1].Name == "再読込後の親", "アセットと親へのリンクを復元する");
 Console.WriteLine($"編集状態の再読込: A={reopenedInstance.A}, Name={reopenedInstance.Children[1].Name}");
+
+// 13. 保存済みのプロパティ ID を変換して、新しいスキーマで開く。
+var oldDefinition = new ObjectSchema("samples.migration",
+    [new PropertySchema("health", "Health", new ScalarSchema(typeof(int)))]);
+var currentDefinition = new ObjectSchema("samples.migration",
+    [new PropertySchema("hit-points", "HitPoints", new ScalarSchema(typeof(int)))]) { Version = 2 };
+using var oldModel = new DynamicInheritableObject(oldDefinition);
+oldModel.Set(80, "Health");
+var savedJson = JsonSerializer.Serialize(InheritanceState.Capture(oldModel));
+var migration = new InheritanceMigration(1, 2, state =>
+    state.RemapPaths(path => path == "/p:health" ? "/p:hit-points" : path));
+using var migrated = ReadState(savedJson).MigrateTo(currentDefinition, migration)
+    .Restore(_ => new DynamicInheritableObject(currentDefinition), decodeScalar: DecodeScalar);
+Expect(migrated.Get<int>("HitPoints") == 80 && migrated.HasOverride("HitPoints"), "変更したプロパティ ID で上書きを復元する");
+Console.WriteLine($"スキーマの移行: バージョン {migrated.Schema.Version}, HitPoints={migrated.Get<int>("HitPoints")}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
 
 static InheritanceState ReadState(string text)
