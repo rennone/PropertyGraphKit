@@ -1,3 +1,4 @@
+using PropertyGraphKit.Core;
 using PropertyGraphKit.Core.Inheritance;
 using Xunit;
 
@@ -5,6 +6,64 @@ namespace PropertyGraphKit.Test;
 
 public sealed class PropertyInspectionTests
 {
+    [Fact]
+    public void 空のリストに既定値の要素を追加すると共通履歴から一度で取り消せる()
+    {
+        // Arrange（準備）
+        var document = new Document();
+        using var model = new GeneratedHoge(null, document.InheritanceContext);
+        using var inspection = new PropertyInspection(model);
+        var list = Assert.Single(inspection.Lists);
+
+        // Act（実行）
+        list.Add();
+        var id = Assert.Single(list.Items).Id;
+        var hasOverride = list.HasStructureOverride;
+        var score = model.Children[0].Score;
+        var undone = document.Undo();
+
+        // Assert（検証）
+        Assert.NotEqual(Guid.Empty, id);
+        Assert.True(hasOverride);
+        Assert.Equal(10, score);
+        Assert.True(undone);
+        Assert.Empty(list.Items);
+        Assert.False(list.HasStructureOverride);
+        Assert.False(document.CanUndo);
+    }
+
+    [Fact]
+    public void 詳細リストで移動した要素は親の変更に追従し構造の上書きを解除できる()
+    {
+        // Arrange（準備）
+        using var parent = new GeneratedHoge();
+        using var template = new GeneratedChild();
+        parent.Children.Add(template);
+        parent.Children.Add(template);
+        using var child = new GeneratedHoge(parent);
+        using var inspection = new PropertyInspection(child);
+        var list = Assert.Single(inspection.Lists);
+        var firstId = list.Items[0].Id;
+        var secondId = list.Items[1].Id;
+
+        // Act（実行）
+        list.Move(firstId, 1);
+        parent.Children[0].Score = 31;
+        var moved = (list.Items[1].Id, child.Children[1].Score);
+        list.Remove(secondId);
+        var remaining = Assert.Single(list.Items).Id;
+        list.ClearStructureOverride();
+
+        // Assert（検証）
+        Assert.Equal((firstId, 31), moved);
+        Assert.Equal(firstId, remaining);
+        Assert.False(list.HasStructureOverride);
+        Assert.Equal(new[] { firstId, secondId }, list.Items.Select(item => item.Id));
+        Assert.True(child.Context.Undo());
+        Assert.True(list.HasStructureOverride);
+        Assert.Equal(firstId, Assert.Single(list.Items).Id);
+    }
+
     private static ObjectSchema CreateSchema()
     {
         var child = new ObjectSchema("entry",

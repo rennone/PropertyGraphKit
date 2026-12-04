@@ -43,6 +43,9 @@ dotnet run --project PropertyGraphKit.Wpf.Samples
 
 子の「Asset から A に 42 を供給」を有効にすると、子の上書きがないときは親より先に Asset の値が使われます。チェックを外すと親の値に戻ります。
 
+リスト名を展開すると、既定値での追加、選択した要素の削除・移動、構造の上書き解除ができます。
+構造編集は「元に戻す」「やり直す」の対象です。要素を移動しても、未上書きのフィールドは同じ ID の親要素に追従します。
+
 自分の WPF プロジェクトでは `PropertyGraphKit.Wpf` を参照し、`DetailPanel.Model` に `InheritableObject` を設定します。入れ子やリスト・辞書の実効値は、スカラーのパスごとに表示します。
 
 ```xml
@@ -56,6 +59,7 @@ dotnet run --project PropertyGraphKit.Wpf.Samples
 
 - [サンプル](PropertyGraphKit.Samples/README.md) のモデルと実行例から、値の上書き・解除や Undo/Redo を確認できます。
 - [継承オブジェクトの利用方法](INHERITANCE.md) に、Source Generator の参照方法、動的スキーマ、コレクション、通知の詳細があります。
+- [編集状態の保存と復元](INHERITANCE.md#編集状態の保存と復元) に、Prefab と Asset を再接続して編集を再開する方法があります。
 - [要件定義](SPEC.md) に、詳細パネル向けのデータモデルと編集要件をまとめています。
 - [開発計画と結果](ROADMAP.md) に、実装した範囲と表示行の通知計測をまとめています。
 - [作業ルール](AGENTS.md) に、変更箇所の判断と検証手順をまとめています。

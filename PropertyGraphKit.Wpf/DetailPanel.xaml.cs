@@ -8,7 +8,7 @@ using PropertyGraphKit.Core.Inheritance;
 
 namespace PropertyGraphKit.Wpf;
 
-/// <summary>実効値と上書き状態を表示し、スカラーを編集する詳細パネル。</summary>
+/// <summary>実効値と上書き状態を表示し、スカラーとリストの構造を編集する詳細パネル。</summary>
 public partial class DetailPanel : UserControl
 {
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
@@ -38,6 +38,7 @@ public partial class DetailPanel : UserControl
         {
             _inspection = new PropertyInspection(model);
             PropertyRows.ItemsSource = _inspection.Rows;
+            CollectionRows.ItemsSource = _inspection.Lists;
         }
     }
 
@@ -49,7 +50,48 @@ public partial class DetailPanel : UserControl
         _inspection.Dispose();
         _inspection = null;
         PropertyRows.ItemsSource = null;
+        CollectionRows.ItemsSource = null;
     }
+
+    private void ListAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = PickerFor(sender);
+        if (picker.DataContext is not InspectedList list)
+            return;
+        list.Add();
+        picker.SelectedIndex = list.Items.Count - 1;
+    }
+
+    private void ListRemove_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = PickerFor(sender);
+        if (picker.DataContext is not InspectedList list || picker.SelectedItem is not InspectedListItem item)
+            return;
+        list.Remove(item.Id);
+        picker.SelectedIndex = Math.Min(item.Index, list.Items.Count - 1);
+    }
+
+    private void ListMoveUp_Click(object sender, RoutedEventArgs e) => MoveListItem(PickerFor(sender), -1);
+    private void ListMoveDown_Click(object sender, RoutedEventArgs e) => MoveListItem(PickerFor(sender), 1);
+
+    private static void MoveListItem(ComboBox picker, int offset)
+    {
+        if (picker.DataContext is not InspectedList list || picker.SelectedItem is not InspectedListItem item)
+            return;
+        var index = item.Index + offset;
+        if (index < 0 || index >= list.Items.Count)
+            return;
+        list.Move(item.Id, index);
+        picker.SelectedValue = item.Id;
+    }
+
+    private void ListClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).DataContext is InspectedList list)
+            list.ClearStructureOverride();
+    }
+
+    private static ComboBox PickerFor(object sender) => (ComboBox)((Button)sender).CommandParameter;
 
     private void ValueInput_KeyDown(object sender, KeyEventArgs e)
     {

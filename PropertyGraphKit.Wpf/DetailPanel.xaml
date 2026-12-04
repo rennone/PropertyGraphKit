@@ -12,9 +12,81 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl x:Name="PropertyRows" Grid.IsSharedSizeScope="True">
-            <ItemsControl.ItemTemplate>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="CollectionRows">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Expander Header="{Binding Name}" Margin="0,4,0,6">
+                            <StackPanel Margin="14,6,0,3">
+                                <TextBlock Margin="0,0,0,5">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="構造の上書きなし" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasStructureOverride}" Value="True">
+                                                    <Setter Property="Text" Value="構造の上書きあり" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <WrapPanel>
+                                    <ComboBox x:Name="ElementPicker" ItemsSource="{Binding Items}" MinWidth="70"
+                                              AutomationProperties.Name="リスト内の要素位置"
+                                              DisplayMemberPath="Index" SelectedValuePath="Id" />
+                                    <Button Content="追加" Style="{StaticResource RowButton}" Click="ListAdd_Click"
+                                            CommandParameter="{Binding ElementName=ElementPicker}" />
+                                    <Button Content="削除" Click="ListRemove_Click"
+                                            CommandParameter="{Binding ElementName=ElementPicker}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource RowButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ElementName=ElementPicker, Path=SelectedIndex}" Value="-1">
+                                                        <Setter Property="IsEnabled" Value="False" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="上へ" Style="{StaticResource RowButton}" Click="ListMoveUp_Click"
+                                            CommandParameter="{Binding ElementName=ElementPicker}"
+                                            IsEnabled="{Binding ElementName=ElementPicker, Path=SelectedItem.CanMoveUp, FallbackValue=False}" />
+                                    <Button Content="下へ" Style="{StaticResource RowButton}" Click="ListMoveDown_Click"
+                                            CommandParameter="{Binding ElementName=ElementPicker}"
+                                            IsEnabled="{Binding ElementName=ElementPicker, Path=SelectedItem.CanMoveDown, FallbackValue=False}" />
+                                    <Button Content="構造の上書き解除" Style="{StaticResource RowButton}"
+                                            IsEnabled="{Binding HasStructureOverride}" Click="ListClear_Click" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Expander>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <ListBox x:Name="PropertyRows" Grid.Row="1" Grid.IsSharedSizeScope="True"
+                 BorderThickness="0" Padding="0" Background="Transparent"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                 VirtualizingPanel.VirtualizationMode="Recycling">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Border BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
                             BorderThickness="0,0,0,1" Padding="0,7">
@@ -100,7 +172,7 @@
                         </Grid>
                     </Border>
                 </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </ScrollViewer>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
 </UserControl>

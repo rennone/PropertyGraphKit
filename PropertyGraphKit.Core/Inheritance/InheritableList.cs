@@ -41,6 +41,13 @@ public sealed class InheritableList<T> : IList<T>, IReadOnlyList<T>, INotifyColl
     }
 
     public void Add(T item) => Insert(Count, item);
+
+    internal void AddDefault()
+    {
+        var entry = new Entry(Guid.NewGuid(), null);
+        _graph.Structure(_path, entries => entries.Append(entry).ToArray());
+    }
+
     public void Insert(int index, T item)
     {
         if (index < 0 || index > Count) throw new ArgumentOutOfRangeException(nameof(index));
