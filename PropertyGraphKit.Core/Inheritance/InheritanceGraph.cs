@@ -50,12 +50,30 @@ internal sealed class InheritanceGraph : IDisposable
 
     internal static string FieldPath(string path, string id) => path + "/p:" + Uri.EscapeDataString(id);
     internal static string ItemPath(string path, Guid id) => path + "/e:" + id.ToString("N");
+    internal InheritanceGraph? Parent => _parent;
+    internal int AssetSourceCount { get; private set; }
+    internal OverrideStore CaptureOverrides() => _store.Clone();
     internal bool HasValue(string path) => _store.Values.ContainsKey(path) || _store.Structures.ContainsKey(path)
         || _store.Values.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal))
         || _store.Structures.Keys.Any(key => key.StartsWith(path + "/", StringComparison.Ordinal));
     internal bool HasStructure(string path) => _store.Structures.ContainsKey(path);
 
     internal void SetAssetSources(InheritanceAsset[] sources)
+    {
+        _assets = CollectAssets(sources);
+        AssetSourceCount = sources.Length;
+        SourceChanged();
+    }
+
+    internal void RestoreState(OverrideStore store, InheritanceAsset[] sources)
+    {
+        _assets = CollectAssets(sources);
+        AssetSourceCount = sources.Length;
+        _store = store;
+        Rebuild();
+    }
+
+    private AssetLayers CollectAssets(InheritanceAsset[] sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
         var layers = new AssetLayers();
@@ -66,8 +84,7 @@ internal sealed class InheritanceGraph : IDisposable
                 throw new ArgumentException("アセットにはルートと同じスキーマインスタンスを指定してください。", nameof(sources));
             asset.AppendTo(layers);
         }
-        _assets = layers;
-        SourceChanged();
+        return layers;
     }
 
     internal void SetValue<T>(string path, T value)

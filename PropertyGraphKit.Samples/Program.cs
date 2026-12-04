@@ -112,7 +112,31 @@ Expect(instance.Children[0].Name == parent.Children[0].Name, "指定のないフ
 instance.A = 7;
 Expect(document.Undo() && instance.A == 42, "上書きの Undo で Asset の値に戻る");
 Console.WriteLine($"Asset と Prefab: A={instance.A}, Score={instance.Children[0].Score}, Name={instance.Children[0].Name}");
+
+// 12. 親と子の編集差分を保存し、新しい履歴で開き直す。
+var instanceItemId = instance.Children.GetElementId(0);
+instance.Children.Move(0, 1);
+var prefabJson = JsonSerializer.Serialize(InheritanceState.Capture(parent));
+var instanceJson = JsonSerializer.Serialize(InheritanceState.Capture(instance, "prefab/hoge", ["asset/hoge"]));
+var reopened = new Document();
+using var reopenedPrefab = ReadState(prefabJson).Restore(_ => new Hoge(null, reopened.InheritanceContext),
+    decodeScalar: DecodeScalar);
+using var reopenedInstance = ReadState(instanceJson).Restore(
+    prefab => new Hoge((Hoge?)prefab, reopened.InheritanceContext),
+    id => id == "prefab/hoge" ? reopenedPrefab : throw new KeyNotFoundException(id),
+    id => id == "asset/hoge" ? asset : throw new KeyNotFoundException(id),
+    DecodeScalar);
+Expect(!reopened.CanUndo, "読み込みは編集履歴を作らない");
+Expect(reopenedInstance.Children.GetElementId(1) == instanceItemId, "並べ替えと要素 ID を復元する");
+reopenedPrefab.Children[0].Name = "再読込後の親";
+Expect(reopenedInstance.A == 42 && reopenedInstance.Children[1].Name == "再読込後の親", "アセットと親へのリンクを復元する");
+Console.WriteLine($"編集状態の再読込: A={reopenedInstance.A}, Name={reopenedInstance.Children[1].Name}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
+
+static InheritanceState ReadState(string text)
+    => JsonSerializer.Deserialize<InheritanceState>(text) ?? throw new JsonException("編集状態がありません。");
+
+static object? DecodeScalar(object value, Type type) => ((JsonElement)value).Deserialize(type);
 
 static void Expect(bool condition, string behavior)
 {

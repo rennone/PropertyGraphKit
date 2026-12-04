@@ -265,7 +265,37 @@ document.Undo(); // A の上書きを取り消す
 生成モデル、動的モデル、入れ子のオブジェクトで同じ API を使用できます。
 
 この形式は参照用のスナップショットです。再編集用の保存には、親の参照、上書き情報、
-要素 ID を復元できる別の形式が必要です。
+要素 ID を保持する編集状態を使います。
+
+## 編集状態の保存と復元
+
+`InheritanceState.Capture` はルートのスキーマ ID、ローカルの値と構造、要素 ID、
+上流から削除された要素の退避値を取得します。親と Asset を設定している場合は、
+利用側が解決できる参照を優先順で渡します。親の編集状態は親ごとに取得し、
+Asset の内容と参照は利用側で管理します。
+
+次の例は、既に開いている `instance` の状態を取得し、先に復元した `restoredPrefab` と
+外部から読み込んだ `restoredAsset` を使って、生成型のインスタンスを開き直します。
+
+```csharp
+var state = InheritanceState.Capture(instance, "prefab/hoge", ["asset/hoge"]);
+var document = new Document();
+using var restored = state.Restore(
+    parent => new Hoge((Hoge?)parent, document.InheritanceContext),
+    id => id == "prefab/hoge" ? restoredPrefab : throw new KeyNotFoundException(id),
+    id => id == "asset/hoge" ? restoredAsset : throw new KeyNotFoundException(id));
+```
+
+復元は新しいモデルで行い、Undo/Redo 履歴を作成しません。親と子の双方に同じ
+`Document.InheritanceContext` を渡すと、読み込み後に行った編集を共通の履歴で扱えます。
+値の上書きに含まれる明示的な `null` と空のコレクション構造も復元されます。
+
+スカラーと辞書キーはスキーマの CLR 型の値として取得できます。利用側の形式で値を別の型に
+変換して読み込む場合は、`Restore` の `decodeScalar` に元の CLR 型へ戻す関数を渡します。
+保存パスの `/p:` セグメントは URI エスケープしたプロパティ ID、`/e:` セグメントは
+ハイフンを含まない小文字の GUID です。フィールドの表示名を変えても ID が一致すれば復元できます。
+未知の ID、重複した要素 ID、スキーマと一致しない値はエラーになります。
+JSON を使った往復の実行例は [コンソールサンプル](PropertyGraphKit.Samples/Program.cs) にあります。
 
 ## 現段階の範囲
 
@@ -273,4 +303,4 @@ document.Undo(); // A の上書きを取り消す
 リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知、
 partial プロパティからの Source Generator を実装しています。
 
-DSL の構文解析、編集状態の保存・復元、スキーマ移行は今後の対象です。
+DSL の構文解析とスキーマ移行は今後の対象です。
