@@ -22,6 +22,7 @@ internal sealed class SchemaWorkspace : IDisposable
     public Document Document { get; }
     public DynamicInheritableObject Parent { get; }
     public DynamicInheritableObject Child { get; }
+    public IReadOnlyList<WorkspaceAsset> Assets { get; private set; } = [];
 
     private SchemaWorkspace(JsonElement definition, Document document,
         DynamicInheritableObject parent, DynamicInheritableObject child)
@@ -54,6 +55,12 @@ internal sealed class SchemaWorkspace : IDisposable
         ValidateEntries(saved.Child);
 
         var schema = InheritanceSchemaJson.Read(saved.Definition);
+        var assets = (saved.Assets ?? []).Select(entry => ReadAsset(entry, schema)).ToArray();
+        var sources = assets.Select(asset => asset.Reference).ToArray();
+        if (sources.Distinct(StringComparer.Ordinal).Count() != sources.Length
+            || !saved.Child.AssetReferences.SequenceEqual(sources, StringComparer.Ordinal))
+            throw new JsonException("保存された Asset の ID または優先順が編集状態と一致しません。");
+        var sourcesById = assets.ToDictionary(asset => asset.Reference, StringComparer.Ordinal);
         var document = new Document();
         var parent = saved.Parent.Restore(
             _ => new DynamicInheritableObject(schema, context: document.InheritanceContext),
@@ -62,8 +69,8 @@ internal sealed class SchemaWorkspace : IDisposable
         {
             var child = saved.Child.Restore(
                 source => new DynamicInheritableObject(schema, source, document.InheritanceContext),
-                _ => parent, decodeScalar: DecodeScalar);
-            return new SchemaWorkspace(saved.Definition, document, parent, child);
+                _ => parent, id => sourcesById[id].Asset, DecodeScalar);
+            return new SchemaWorkspace(saved.Definition, document, parent, child) { Assets = assets };
         }
         catch
         {
@@ -72,10 +79,47 @@ internal sealed class SchemaWorkspace : IDisposable
         }
     }
 
+    public void AddAsset(string path)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var saved = new SavedAsset(Guid.NewGuid(), Path.GetFileName(path), document.RootElement.Clone());
+        SetAssets([.. Assets, ReadAsset(saved, Child.Schema)]);
+    }
+
+    public void RemoveAsset(int index)
+    {
+        var assets = Assets.ToList();
+        assets.RemoveAt(index);
+        SetAssets(assets.ToArray());
+    }
+
+    public void MoveAsset(int from, int to)
+    {
+        var assets = Assets.ToList();
+        var asset = assets[from];
+        assets.RemoveAt(from);
+        assets.Insert(to, asset);
+        SetAssets(assets.ToArray());
+    }
+
+    private void SetAssets(WorkspaceAsset[] assets)
+    {
+        Child.SetAssetSources(assets.Select(item => item.Asset).ToArray());
+        Assets = assets;
+    }
+
+    private static WorkspaceAsset ReadAsset(SavedAsset saved, ObjectSchema schema)
+    {
+        if (saved is null || saved.Id == Guid.Empty || string.IsNullOrWhiteSpace(saved.Name))
+            throw new JsonException("保存された Asset には空でない ID とファイル名を指定してください。");
+        return new WorkspaceAsset(saved.Id, saved.Name, saved.Definition, InheritanceAssetJson.Read(saved.Definition, schema));
+    }
+
     public void Save(string path)
     {
         var saved = new SavedWorkspace(_definition, InheritanceState.Capture(Parent),
-            InheritanceState.Capture(Child, ParentReference));
+            InheritanceState.Capture(Child, ParentReference, Assets.Select(asset => asset.Reference).ToArray()),
+            Assets.Select(item => new SavedAsset(item.Id, item.Name, item.Definition)).ToArray());
         var target = Path.GetFullPath(path);
         var temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Guid.NewGuid():N}.tmp");
 
@@ -121,5 +165,14 @@ internal sealed class SchemaWorkspace : IDisposable
     private sealed record SavedWorkspace(
         JsonElement Definition,
         InheritanceState Parent,
-        InheritanceState Child);
+        InheritanceState Child,
+        IReadOnlyList<SavedAsset>? Assets = null);
+
+    private sealed record SavedAsset(Guid Id, string Name, JsonElement Definition);
+}
+
+/// <summary>子モデルで使用中の Asset と保存ファイル内での参照を保持する。</summary>
+internal sealed record WorkspaceAsset(Guid Id, string Name, JsonElement Definition, InheritanceAsset Asset)
+{
+    public string Reference => Id.ToString("N");
 }

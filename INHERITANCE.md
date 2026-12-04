@@ -250,6 +250,29 @@ instance.SetAssetSources(asset);
   アセットを変更したらルートへ再設定します。引数なしで呼ぶとアセットをすべて解除します。
   アセットの再設定は外部ソースの更新であり、モデルの上書きや編集履歴を作りません。
 
+#### JSON ファイルから Asset を読み込む
+
+`InheritanceAssetJson.Parse` に JSON テキストと対象の `ObjectSchema` を渡します。
+`JsonElement` を読み込み済みの場合は `InheritanceAssetJson.Read` を使用できます。
+
+```json
+{
+  "schemaId": "samples.enemy",
+  "schemaVersion": 1,
+  "values": [
+    { "path": "/p:health", "value": 180 }
+  ]
+}
+```
+
+`values` では保存パスとスカラー値を指定します。辞書キーとリスト順序を供給する場合は
+`structures` に `path` と `elements` を指定し、要素を `id` と `key` の組で並べます。
+リストの要素は `key: null`、辞書の要素はスキーマの型に合うキーを使います。
+`elements: []` は空の構造を供給します。要素の値は `/e:` を含むパスで個別に供給できるため、
+構造を省いて Prefab の同じ要素 ID に値だけを適用できます。
+スキーマ ID とバージョンが一致する場合に読み込めます。不正なパス、重複、型の不一致は `JsonException` になります。
+[保存パスの規則](#編集状態の保存と復元)・[Asset の例](PropertyGraphKit.Samples/Assets/Training.asset.json)
+
 ## 編集・通知・ライフサイクル
 
 - `InheritanceContext` を共有すると、複数ルートを同じ Undo/Redo スタックで編集できます。

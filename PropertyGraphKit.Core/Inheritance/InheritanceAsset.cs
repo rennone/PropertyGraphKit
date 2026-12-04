@@ -8,6 +8,12 @@ public sealed class InheritanceAsset(ObjectSchema schema)
 
     public ObjectSchema Schema { get; } = schema ?? throw new ArgumentNullException(nameof(schema));
 
+    internal InheritanceAsset(ObjectSchema schema, OverrideStore entries) : this(schema)
+    {
+        _values = entries.Values;
+        _structures = entries.Structures;
+    }
+
     /// <summary>ルートのプロパティをスキーマ ID で取得する。</summary>
     public Node Field(string propertyId) => new Node(this, "", Schema).Field(propertyId);
 

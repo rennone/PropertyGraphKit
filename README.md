@@ -63,6 +63,12 @@ dotnet run --project PropertyGraphKit.Wpf.Samples
 開き直した親子の継承、上書き、リスト順序、要素 ID を復元し、その時点から新しい Undo/Redo 履歴を開始します。
 表示される `*` は最後の保存または読み込み以降に編集操作があったことを示します。
 
+「子の Asset（上ほど優先）」を展開すると、Asset の追加・削除・優先順の変更ができます。
+同梱のサンプルはどちらも子の `Health` に値を供給します。並び替えると上にある Asset の値が表示されます。
+保存ファイルには追加した Asset の内容と順序も入るため、読み込み直すときに元の Asset ファイルを選ぶ必要はありません。
+Asset 一覧の変更も保存対象です。モデルの値や構造の編集は、共通の「元に戻す」「やり直す」で操作できます。
+[Training.asset.json](PropertyGraphKit.Samples/Assets/Training.asset.json)・[Elite.asset.json](PropertyGraphKit.Samples/Assets/Elite.asset.json)
+
 自分の定義を用意する場合は、[JSON の定義方法](INHERITANCE.md#json-からスキーマを読み込む) と
 [サンプル定義](PropertyGraphKit.Samples/Schemas/Enemy.json) を参照してください。
 

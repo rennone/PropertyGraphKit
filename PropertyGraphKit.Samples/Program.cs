@@ -155,15 +155,17 @@ var drop = enemyPrefab.GetObject<InheritableObject>("Drop");
 enemyPrefab.GetList<InheritableObject>("Drops").Add(drop);
 enemyPrefab.GetDictionary<string, InheritableObject>("NamedDrops").Add("common", drop);
 using var enemyInstance = new DynamicInheritableObject(enemySchema, enemyPrefab);
-var enemyAsset = new InheritanceAsset(enemySchema);
-enemyAsset.Field("health").SetScalar(120);
-enemyInstance.SetAssetSources(enemyAsset);
+var assetPath = Path.Combine(AppContext.BaseDirectory, "Assets");
+var elite = InheritanceAssetJson.Parse(File.ReadAllText(Path.Combine(assetPath, "Elite.asset.json")), enemySchema);
+var training = InheritanceAssetJson.Parse(File.ReadAllText(Path.Combine(assetPath, "Training.asset.json")), enemySchema);
+enemyInstance.SetAssetSources(elite, training);
 var inheritedDrops = enemyInstance.GetList<InheritableObject>("Drops");
 inheritedDrops[0].Set(2, "Count");
 Expect(enemyInstance.Context.Undo() && inheritedDrops[0].Get<int>("Count") == 1,
     "外部定義で作ったモデルの編集を取り消す");
-Expect(enemyInstance.Get<int>("Health") == 120 && enemyInstance.GetDictionary<string, InheritableObject>("NamedDrops").Count == 1,
-    "外部定義で Asset の値と Prefab の辞書構造を継承する");
+Expect(enemyInstance.Get<int>("Health") == 180 && enemyInstance.GetObject<InheritableObject>("Drop").Get<int>("Count") == 2
+    && enemyInstance.GetDictionary<string, InheritableObject>("NamedDrops").Count == 1,
+    "外部定義で優先順に Asset を参照し、未指定の構造を Prefab から継承する");
 Console.WriteLine($"外部スキーマ: {enemySchema.Id}, Health={enemyInstance.Get<int>("Health")}, Drops={inheritedDrops.Count}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
 

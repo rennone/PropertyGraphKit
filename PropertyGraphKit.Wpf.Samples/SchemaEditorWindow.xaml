@@ -20,6 +20,7 @@
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -32,7 +33,25 @@
             <Button x:Name="RedoButton" Content="やり直す" Click="Redo_Click" Style="{StaticResource ToolbarButton}" />
         </WrapPanel>
 
-        <Grid Grid.Row="1">
+        <Expander Grid.Row="1" Header="子の Asset（上ほど優先）" Margin="0,0,0,10">
+            <Grid Margin="16,6,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ListBox x:Name="AssetList" MaxHeight="105" MinHeight="32" Margin="0,0,10,0"
+                         DisplayMemberPath="Name" SelectionChanged="AssetList_SelectionChanged"
+                         AutomationProperties.Name="子の Asset の優先順" />
+                <WrapPanel Grid.Column="1" VerticalAlignment="Top">
+                    <Button x:Name="AddAssetButton" Content="Asset を追加…" Click="AddAsset_Click" Style="{StaticResource ToolbarButton}" />
+                    <Button x:Name="MoveAssetUpButton" Content="上へ" Click="MoveAssetUp_Click" Style="{StaticResource ToolbarButton}" />
+                    <Button x:Name="MoveAssetDownButton" Content="下へ" Click="MoveAssetDown_Click" Style="{StaticResource ToolbarButton}" />
+                    <Button x:Name="RemoveAssetButton" Content="外す" Click="RemoveAsset_Click" Style="{StaticResource ToolbarButton}" />
+                </WrapPanel>
+            </Grid>
+        </Expander>
+
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="16" />
@@ -46,7 +65,7 @@
             </GroupBox>
         </Grid>
 
-        <TextBlock x:Name="Status" Grid.Row="2" Margin="0,12,0,0" TextWrapping="Wrap"
+        <TextBlock x:Name="Status" Grid.Row="3" Margin="0,12,0,0" TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite" />
     </Grid>
 </Window>

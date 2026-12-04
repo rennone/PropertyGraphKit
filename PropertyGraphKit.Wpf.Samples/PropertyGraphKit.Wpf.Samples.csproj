@@ -11,5 +11,7 @@
         <Compile Include="..\PropertyGraphKit.Samples\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
         <None Include="..\PropertyGraphKit.Samples\Schemas\Enemy.json" Link="Schemas\Enemy.json"
               CopyToOutputDirectory="PreserveNewest" />
+        <None Include="..\PropertyGraphKit.Samples\Assets\*.asset.json" Link="Assets\%(Filename)%(Extension)"
+              CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

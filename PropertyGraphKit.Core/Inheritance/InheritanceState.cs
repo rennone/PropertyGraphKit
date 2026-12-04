@@ -187,7 +187,7 @@ public sealed record InheritanceState(string SchemaId, string? ParentReference, 
         return new(path, SaveValues(store), SaveStructures(store));
     }
 
-    private static OverrideStore ReadOverrides(ObjectSchema root, IReadOnlyList<SavedScalar> values,
+    internal static OverrideStore ReadOverrides(ObjectSchema root, IReadOnlyList<SavedScalar> values,
         IReadOnlyList<SavedStructure> structures, Func<object, Type, object?>? decode)
     {
         var store = new OverrideStore();

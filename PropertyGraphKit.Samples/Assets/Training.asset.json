@@ -1,0 +1,8 @@
+{
+  "schemaId": "samples.enemy",
+  "schemaVersion": 1,
+  "values": [
+    { "path": "/p:health", "value": 60 },
+    { "path": "/p:drop/p:count", "value": 2 }
+  ]
+}

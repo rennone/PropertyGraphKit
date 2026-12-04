@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace PropertyGraphKit.Wpf.Samples;
@@ -55,6 +56,61 @@ public partial class SchemaEditorWindow : Window
     private void OpenWorkspace(string path)
         => WithStatus(() => ReplaceWorkspace(SchemaWorkspace.Open(path), path), $"編集状態を開きました — {path}");
 
+    private void AddAsset_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Asset を追加",
+            Filter = "Asset 定義 (*.asset.json)|*.asset.json|JSON (*.json)|*.json",
+            InitialDirectory = Path.Combine(AppContext.BaseDirectory, "Assets")
+        };
+        if (dialog.ShowDialog(this) == true)
+            AddAsset(dialog.FileName);
+    }
+
+    private void AddAsset(string path)
+    {
+        if (_workspace is not { } workspace)
+            return;
+        WithStatus(() =>
+        {
+            workspace.AddAsset(path);
+            AssetsChanged(workspace.Assets.Count - 1);
+        }, $"Asset を追加しました — {path}");
+    }
+
+    private void RemoveAsset_Click(object sender, RoutedEventArgs e)
+    {
+        var index = AssetList.SelectedIndex;
+        if (_workspace is not { } workspace || index < 0)
+            return;
+        workspace.RemoveAsset(index);
+        AssetsChanged(Math.Min(index, workspace.Assets.Count - 1));
+        Status.Text = "Asset を外しました。";
+    }
+
+    private void MoveAssetUp_Click(object sender, RoutedEventArgs e) => MoveAsset(-1);
+    private void MoveAssetDown_Click(object sender, RoutedEventArgs e) => MoveAsset(1);
+
+    private void MoveAsset(int direction)
+    {
+        var from = AssetList.SelectedIndex;
+        var to = from + direction;
+        if (_workspace is not { } workspace || from < 0 || to < 0 || to >= workspace.Assets.Count)
+            return;
+        workspace.MoveAsset(from, to);
+        AssetsChanged(to);
+        Status.Text = "Asset の優先順を更新しました。";
+    }
+
+    private void AssetsChanged(int selectedIndex)
+    {
+        _hasEdits = true;
+        AssetList.ItemsSource = _workspace?.Assets;
+        AssetList.SelectedIndex = selectedIndex;
+        RefreshCommands();
+    }
+
     private void SaveWorkspace(string path)
     {
         if (_workspace is not { } workspace)
@@ -90,6 +146,7 @@ public partial class SchemaEditorWindow : Window
         _workspace = workspace;
         _savedPath = savedPath;
         _hasEdits = false;
+        AssetList.ItemsSource = workspace.Assets;
         ParentPanel.Model = workspace.Parent;
         ChildPanel.Model = workspace.Child;
         workspace.Document.InheritanceContext.HistoryChanged += HistoryChanged;
@@ -104,6 +161,7 @@ public partial class SchemaEditorWindow : Window
         ChildPanel.Model = null;
         ParentPanel.Model = null;
         _workspace = null;
+        AssetList.ItemsSource = null;
         workspace.Dispose();
     }
 
@@ -119,8 +177,21 @@ public partial class SchemaEditorWindow : Window
         SaveButton.IsEnabled = document is not null;
         UndoButton.IsEnabled = document?.CanUndo == true;
         RedoButton.IsEnabled = document?.CanRedo == true;
+        RefreshAssetCommands();
         var name = _workspace?.Parent.Schema.Id;
         Title = name is null ? WindowTitle : $"{WindowTitle} — {name}{(_hasEdits ? " *" : "")}";
+    }
+
+    private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => RefreshAssetCommands();
+
+    private void RefreshAssetCommands()
+    {
+        var selected = AssetList.SelectedIndex;
+        AddAssetButton.IsEnabled = _workspace is not null;
+        RemoveAssetButton.IsEnabled = selected >= 0;
+        MoveAssetUpButton.IsEnabled = selected > 0;
+        MoveAssetDownButton.IsEnabled = selected >= 0 && selected + 1 < AssetList.Items.Count;
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e) => _workspace?.Document.Undo();
