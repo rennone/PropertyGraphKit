@@ -161,6 +161,40 @@ instance.Set(300, "Health");
 継承元と派生先は同じ `ObjectSchema` インスタンスを共有します。
 定義は構築後に変更せず、互換性のない変更は新しいバージョンのスキーマを定義します。[保存状態の移行](#保存状態の移行)
 
+### JSON からスキーマを読み込む
+
+`InheritanceSchemaJson.Parse` は外部の JSON 定義を `ObjectSchema` に変換します。
+`JsonDocument` で読み込み済みの場合は、`InheritanceSchemaJson.Read` にルート要素を渡せます。
+同じ定義から親子を作るときは、読み込んだスキーマインスタンスを共有します。
+
+```csharp
+var schema = InheritanceSchemaJson.Parse(File.ReadAllText("Enemy.json"));
+using var prefab = new DynamicInheritableObject(schema);
+using var instance = new DynamicInheritableObject(schema, prefab);
+```
+
+JSON の `root` に最初に作るオブジェクトの ID、`objects` にオブジェクト定義の一覧を記述します。
+各オブジェクトは `id`、省略時に 1 となる `version`、`properties` を持ちます。
+プロパティには安定した `id`、アクセス用の `name`、値の `schema` を指定します。
+一つの定義で同じオブジェクト ID を複数箇所から参照でき、参照先は後から宣言できます。
+
+| `schema.kind` | 指定する項目 |
+| --- | --- |
+| `scalar` | `type` を指定する。値型を null 許容にするには `nullable: true` を指定する。必要に応じて `default` を指定する |
+| `object` | `objects` に定義した `id` を指定する |
+| `list` | `element` に要素のスキーマを指定する |
+| `dictionary` | `key` にスカラー型名、`value` に値のスキーマを指定する |
+
+スカラー型名には `bool`、`byte`、`sbyte`、`short`、`ushort`、`int`、`uint`、`long`、
+`ulong`、`float`、`double`、`decimal`、`char`、`string`、`guid`、`dateTime`、
+`dateTimeOffset`、`timeSpan` を指定できます。辞書のキーは null を許容しません。
+不正な定義は、該当項目のパスを持つ `JsonException` になります。重複 ID、未定義の参照、循環参照、
+型が一致しない既定値を検証します。参照を展開したスキーマの深さは 64 以下です。
+
+定義ファイルは型と既定値を記述します。モデルごとの上書きや要素 ID は [編集状態](#編集状態の保存と復元) で扱います。
+ファイル全体の例と読み込んだモデルの操作は、[Enemy.json](PropertyGraphKit.Samples/Schemas/Enemy.json) と
+[コンソールサンプル](PropertyGraphKit.Samples/Program.cs) で確認できます。
+
 ## 解決規則
 
 - 値は「ローカルの上書き → 優先順のアセット → 親の実効値 → スキーマ既定値」の順で解決します。
@@ -333,4 +367,4 @@ using var restored = current.Restore(parent => new DynamicInheritableObject(curr
 リスト・辞書、構造と値の上書き、Undo/Redo、基本的な通知、
 partial プロパティからの Source Generator を実装しています。
 
-DSL の構文解析は今後の対象です。
+JSON で定義したランタイムスキーマから動的モデルを作成できます。

@@ -1,0 +1,41 @@
+{
+  "root": "samples.enemy",
+  "objects": [
+    {
+      "id": "samples.enemy",
+      "version": 1,
+      "properties": [
+        {
+          "id": "health",
+          "name": "Health",
+          "schema": { "kind": "scalar", "type": "int", "default": 100 }
+        },
+        {
+          "id": "drop",
+          "name": "Drop",
+          "schema": { "kind": "object", "id": "samples.drop" }
+        },
+        {
+          "id": "drops",
+          "name": "Drops",
+          "schema": { "kind": "list", "element": { "kind": "object", "id": "samples.drop" } }
+        },
+        {
+          "id": "named-drops",
+          "name": "NamedDrops",
+          "schema": { "kind": "dictionary", "key": "string", "value": { "kind": "object", "id": "samples.drop" } }
+        }
+      ]
+    },
+    {
+      "id": "samples.drop",
+      "properties": [
+        {
+          "id": "count",
+          "name": "Count",
+          "schema": { "kind": "scalar", "type": "int", "default": 1 }
+        }
+      ]
+    }
+  ]
+}

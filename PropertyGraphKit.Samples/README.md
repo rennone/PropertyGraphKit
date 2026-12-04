@@ -38,6 +38,7 @@ Source Generator が `Definition`、コンストラクター、各プロパテ�
 11. `InheritanceAsset` で一部のフィールドを供給し、同じ要素 ID の他のフィールドを Prefab から継承する
 12. 親子の編集状態を JSON に変換して別のドキュメントで開き直し、Asset・Prefab と要素 ID のリンクを復元する
 13. 保存済みのプロパティ ID を移行し、新しいスキーマで上書きを復元する
+14. [Enemy.json](Schemas/Enemy.json) から動的モデルを作り、Prefab と Asset の継承、Undo を確認する
 
 生成コードはビルド後の `obj/Generated/` 以下で確認できます。
 スキーマを手書きする API と未対応の宣言形式は、ルートの `INHERITANCE.md` を参照してください。

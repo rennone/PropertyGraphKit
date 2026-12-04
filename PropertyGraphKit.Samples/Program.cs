@@ -146,6 +146,25 @@ using var migrated = ReadState(savedJson).MigrateTo(currentDefinition, migration
     .Restore(_ => new DynamicInheritableObject(currentDefinition), decodeScalar: DecodeScalar);
 Expect(migrated.Get<int>("HitPoints") == 80 && migrated.HasOverride("HitPoints"), "変更したプロパティ ID で上書きを復元する");
 Console.WriteLine($"スキーマの移行: バージョン {migrated.Schema.Version}, HitPoints={migrated.Get<int>("HitPoints")}");
+
+// 14. 外部の JSON 定義から動的な Prefab と子インスタンスを作る。
+var enemyPath = Path.Combine(AppContext.BaseDirectory, "Schemas", "Enemy.json");
+var enemySchema = InheritanceSchemaJson.Parse(File.ReadAllText(enemyPath));
+using var enemyPrefab = new DynamicInheritableObject(enemySchema);
+var drop = enemyPrefab.GetObject<InheritableObject>("Drop");
+enemyPrefab.GetList<InheritableObject>("Drops").Add(drop);
+enemyPrefab.GetDictionary<string, InheritableObject>("NamedDrops").Add("common", drop);
+using var enemyInstance = new DynamicInheritableObject(enemySchema, enemyPrefab);
+var enemyAsset = new InheritanceAsset(enemySchema);
+enemyAsset.Field("health").SetScalar(120);
+enemyInstance.SetAssetSources(enemyAsset);
+var inheritedDrops = enemyInstance.GetList<InheritableObject>("Drops");
+inheritedDrops[0].Set(2, "Count");
+Expect(enemyInstance.Context.Undo() && inheritedDrops[0].Get<int>("Count") == 1,
+    "外部定義で作ったモデルの編集を取り消す");
+Expect(enemyInstance.Get<int>("Health") == 120 && enemyInstance.GetDictionary<string, InheritableObject>("NamedDrops").Count == 1,
+    "外部定義で Asset の値と Prefab の辞書構造を継承する");
+Console.WriteLine($"外部スキーマ: {enemySchema.Id}, Health={enemyInstance.Get<int>("Health")}, Drops={inheritedDrops.Count}");
 Console.WriteLine("すべてのサンプル動作を確認しました。");
 
 static InheritanceState ReadState(string text)
