@@ -1,7 +1,6 @@
 namespace PropertyGraphKit.Test;
 
 using System.Text.Json;
-using PropertyGraphKit.Core;
 using PropertyGraphKit.Core.Inheritance;
 using Xunit;
 
@@ -29,17 +28,17 @@ public sealed class InheritanceStateTests
         child.Lookup.RenameKey("親のキー", "ローカルのキー");
         var parentData = JsonSerializer.Serialize(InheritanceState.Capture(parent));
         var childData = JsonSerializer.Serialize(InheritanceState.Capture(child, "prefab", ["high", "low"]));
-        var document = new Document();
+        var history = new InheritanceContext();
         var requestedAssets = new List<string>();
 
         // Act（実行）
-        using var restoredParent = Read(parentData).Restore(_ => new GeneratedHoge(null, document.InheritanceContext),
+        using var restoredParent = Read(parentData).Restore(_ => new GeneratedHoge(null, history),
             decodeScalar: DecodeJson);
         using var restoredChild = Read(childData).Restore(
-            prefab => new GeneratedHoge((GeneratedHoge?)prefab, document.InheritanceContext),
+            prefab => new GeneratedHoge((GeneratedHoge?)prefab, history),
             requested => requested == "prefab" ? restoredParent : throw new KeyNotFoundException(),
             id => { requestedAssets.Add(id); return id == "high" ? high : low; }, DecodeJson);
-        var hasHistoryAfterRestore = document.CanUndo;
+        var hasHistoryAfterRestore = history.CanUndo;
         restoredParent.A = 90;
         restoredParent.Children[0].Name = "再読込後の名前";
         restoredParent.Lookup["親のキー"].Score = 80;
@@ -109,7 +108,7 @@ public sealed class InheritanceStateTests
     {
         // Arrange（準備）
         using var model = new GeneratedHoge();
-        var document = new Document();
+        var history = new InheritanceContext();
         var id = Guid.NewGuid();
         var state = InheritanceState.Capture(model) with
         {
@@ -117,12 +116,72 @@ public sealed class InheritanceStateTests
         };
 
         // Act（実行）
-        var failure = Record.Exception(() => state.Restore(_ => new GeneratedHoge(null, document.InheritanceContext)));
+        var failure = Record.Exception(() => state.Restore(_ => new GeneratedHoge(null, history)));
 
         // Assert（検証）
         Assert.IsType<ArgumentException>(failure);
-        Assert.False(document.CanUndo);
-        Assert.False(document.CanRedo);
+        Assert.False(history.CanUndo);
+        Assert.False(history.CanRedo);
+    }
+
+    [Fact]
+    public void 並べ替えを保存して開き直した後も構造の上書き解除と履歴で値の上書きは同じ要素に残る()
+    {
+        // Arrange（準備）
+        using var parent = new GeneratedHoge();
+        using var first = new GeneratedChild { Score = 11 };
+        using var second = new GeneratedChild { Score = 22 };
+        using var added = new GeneratedChild { Score = 33 };
+        parent.Children.Add(first);
+        parent.Children.Add(second);
+        var firstId = parent.Children.GetElementId(0);
+        var secondId = parent.Children.GetElementId(1);
+        using var child = new GeneratedHoge(parent);
+        child.Children[0].Score = 99;
+        child.Children.Move(0, 1);
+        parent.Children.Add(added);
+        var addedId = parent.Children.GetElementId(2);
+        var parentJson = JsonSerializer.Serialize(InheritanceState.Capture(parent));
+        var childJson = JsonSerializer.Serialize(InheritanceState.Capture(child, "prefab"));
+        var history = new InheritanceContext();
+
+        // Act（実行）
+        using var restoredParent = Read(parentJson).Restore(_ => new GeneratedHoge(null, history),
+            decodeScalar: DecodeJson);
+        using var restoredChild = Read(childJson).Restore(
+            prefab => new GeneratedHoge((GeneratedHoge?)prefab, history),
+            id => id == "prefab" ? restoredParent : throw new KeyNotFoundException(id), decodeScalar: DecodeJson);
+        using var inspection = new PropertyInspection(restoredChild);
+        var list = Assert.Single(inspection.Lists);
+        var historyAfterRestore = (history.CanUndo, history.CanRedo);
+        var afterRestore = Observe();
+        list.ClearStructureOverride();
+        var afterClear = Observe();
+        var undone = history.Undo();
+        var afterUndo = Observe();
+        var redone = history.Redo();
+        var afterRedo = Observe();
+
+        // Assert（検証）
+        Assert.Equal((false, false), historyAfterRestore);
+        Assert.True(undone);
+        Assert.True(redone);
+        Assert.True(afterRestore.StructureOverride);
+        Assert.Equal(new[] { (secondId, 22, false), (firstId, 99, true) }, afterRestore.Elements);
+        Assert.False(afterClear.StructureOverride);
+        Assert.Equal(new[] { (firstId, 99, true), (secondId, 22, false), (addedId, 33, false) }, afterClear.Elements);
+        Assert.Equal(afterRestore.StructureOverride, afterUndo.StructureOverride);
+        Assert.Equal(afterRestore.Elements, afterUndo.Elements);
+        Assert.Equal(afterClear.StructureOverride, afterRedo.StructureOverride);
+        Assert.Equal(afterClear.Elements, afterRedo.Elements);
+        Assert.Equal(11, restoredParent.Children[0].Score);
+
+        (bool StructureOverride, (Guid Id, int Score, bool ValueOverride)[] Elements) Observe() =>
+            (list.HasStructureOverride, list.Items.Select((item, index) =>
+            {
+                var row = inspection.Rows.Single(candidate => candidate.Name == $"Children[{index}].Score");
+                return (item.Id, (int)row.Value!, row.HasOverride);
+            }).ToArray());
     }
 
     private static InheritanceState Read(string text) => JsonSerializer.Deserialize<InheritanceState>(text)!;

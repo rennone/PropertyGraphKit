@@ -34,9 +34,9 @@ Source Generator が `Definition`、コンストラクター、各プロパテ�
 7. 生成スキーマと DynamicInheritableObject の共用
 8. 複数のプロパティ編集をまとめて取り消す
 9. 継承と上書きを反映した値の JSON 出力
-10. `Document.InheritanceContext` を使った生成モデルとハンドルの共通 Undo/Redo
+10. `InheritanceContext` を使った生成モデルと動的モデルの検査行の共通 Undo/Redo
 11. `InheritanceAsset` で一部のフィールドを供給し、同じ要素 ID の他のフィールドを Prefab から継承する
-12. 親子の編集状態を JSON に変換して別のドキュメントで開き直し、Asset・Prefab と要素 ID のリンクを復元する
+12. 親子の編集状態を JSON に変換して新しいコンテキストで開き直し、Asset・Prefab と要素 ID のリンクを復元する
 13. 保存済みのプロパティ ID を移行し、新しいスキーマで上書きを復元する
 14. [Enemy.json](Schemas/Enemy.json) から動的モデルを作り、[Training](Assets/Training.asset.json) と [Elite](Assets/Elite.asset.json) を優先順に適用して、Prefab と Asset の継承、Undo を確認する
 

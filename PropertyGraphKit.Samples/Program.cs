@@ -1,8 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using PropertyGraphKit.Core;
 using PropertyGraphKit.Core.Inheritance;
-using PropertyGraphKit.Core.PropertyData;
 using PropertyGraphKit.Samples.Models;
 
 // 生成されたコンストラクターで、親子の編集履歴を共有する。
@@ -86,23 +84,22 @@ using (var writer = new Utf8JsonWriter(jsonStream))
     InheritanceJson.WriteEffective(writer, child);
 Console.WriteLine($"実効値 JSON: {Encoding.UTF8.GetString(jsonStream.ToArray())}");
 
-// 10. ドキュメントのハンドルと生成モデルの編集を同じ履歴で管理する。
-var document = new Document();
-using var documentModel = new Hoge(null, document.InheritanceContext);
-var root = new PropertyDataStruct(NodeId.New());
-var number = new PropertyDataNumber(NodeId.New());
-root.AddField("Number", number);
-document.Register(root);
-var handle = (IScalarHandle)new EditHandleFactory().Create(number, new EditContext { Document = document, Root = root });
-documentModel.A = 20;
-handle.SetOverrideValue(30d);
-Expect(document.Undo() && !handle.HasOverride && documentModel.A == 20, "後から行ったハンドルの編集を先に取り消す");
-Expect(document.Undo() && !documentModel.HasOverride(nameof(Hoge.A)), "生成モデルの編集を次に取り消す");
-Expect(document.Redo() && document.Redo() && documentModel.A == 20 && Equals(handle.GetEffective(), 30d), "同じ履歴から両方の編集をやり直す");
-Console.WriteLine($"共通の編集履歴: モデル A={documentModel.A}, ハンドル Number={handle.GetEffective()}");
+// 10. 生成モデルと動的モデルの検査行を同じ履歴で管理する。
+var history = new InheritanceContext();
+using var typed = new Hoge(null, history);
+using var dynamicModel = new DynamicInheritableObject(new ObjectSchema("shared",
+    [new PropertySchema("number", "Number", new ScalarSchema(typeof(double)))]), context: history);
+using var inspection = new PropertyInspection(dynamicModel);
+var numberRow = inspection.Rows.Single();
+typed.A = 20;
+numberRow.SetValue(30d);
+Expect(history.Undo() && !numberRow.HasOverride && typed.A == 20, "検査行の編集を先に取り消す");
+Expect(history.Undo() && !typed.HasOverride(nameof(Hoge.A)), "生成モデルの編集を次に取り消す");
+Expect(history.Redo() && history.Redo() && typed.A == 20 && Equals(numberRow.Value, 30d), "両方の編集をやり直す");
+Console.WriteLine($"共通の編集履歴: モデル A={typed.A}, 検査行 Number={numberRow.Value}");
 
 // 11. Asset から一部の値を供給し、同じ要素 ID の残りのフィールドを Prefab から継承する。
-using var instance = new Hoge(parent, document.InheritanceContext);
+using var instance = new Hoge(parent, history);
 var asset = new InheritanceAsset(Hoge.Definition);
 asset.Field("value-a").SetScalar(42);
 asset.Field(nameof(Hoge.Children)).Element(parent.Children.GetElementId(0)).Field(nameof(Child.Score)).SetScalar(88);
@@ -110,7 +107,7 @@ instance.SetAssetSources(asset);
 Expect(instance.A == 42 && instance.Children[0].Score == 88, "Asset が指定したフィールドを使う");
 Expect(instance.Children[0].Name == parent.Children[0].Name, "指定のないフィールドは Prefab から継承する");
 instance.A = 7;
-Expect(document.Undo() && instance.A == 42, "上書きの Undo で Asset の値に戻る");
+Expect(history.Undo() && instance.A == 42, "上書きの Undo で Asset の値に戻る");
 Console.WriteLine($"Asset と Prefab: A={instance.A}, Score={instance.Children[0].Score}, Name={instance.Children[0].Name}");
 
 // 12. 親と子の編集差分を保存し、新しい履歴で開き直す。
@@ -118,11 +115,11 @@ var instanceItemId = instance.Children.GetElementId(0);
 instance.Children.Move(0, 1);
 var prefabJson = JsonSerializer.Serialize(InheritanceState.Capture(parent));
 var instanceJson = JsonSerializer.Serialize(InheritanceState.Capture(instance, "prefab/hoge", ["asset/hoge"]));
-var reopened = new Document();
-using var reopenedPrefab = ReadState(prefabJson).Restore(_ => new Hoge(null, reopened.InheritanceContext),
+var reopened = new InheritanceContext();
+using var reopenedPrefab = ReadState(prefabJson).Restore(_ => new Hoge(null, reopened),
     decodeScalar: DecodeScalar);
 using var reopenedInstance = ReadState(instanceJson).Restore(
-    prefab => new Hoge((Hoge?)prefab, reopened.InheritanceContext),
+    prefab => new Hoge((Hoge?)prefab, reopened),
     id => id == "prefab/hoge" ? reopenedPrefab : throw new KeyNotFoundException(id),
     id => id == "asset/hoge" ? asset : throw new KeyNotFoundException(id),
     DecodeScalar);

@@ -1,4 +1,3 @@
-using PropertyGraphKit.Core;
 using PropertyGraphKit.Core.Inheritance;
 using Xunit;
 
@@ -10,8 +9,8 @@ public sealed class PropertyInspectionTests
     public void 空のリストに既定値の要素を追加すると共通履歴から一度で取り消せる()
     {
         // Arrange（準備）
-        var document = new Document();
-        using var model = new GeneratedHoge(null, document.InheritanceContext);
+        var history = new InheritanceContext();
+        using var model = new GeneratedHoge(null, history);
         using var inspection = new PropertyInspection(model);
         var list = Assert.Single(inspection.Lists);
 
@@ -20,7 +19,7 @@ public sealed class PropertyInspectionTests
         var id = Assert.Single(list.Items).Id;
         var hasOverride = list.HasStructureOverride;
         var score = model.Children[0].Score;
-        var undone = document.Undo();
+        var undone = history.Undo();
 
         // Assert（検証）
         Assert.NotEqual(Guid.Empty, id);
@@ -29,7 +28,7 @@ public sealed class PropertyInspectionTests
         Assert.True(undone);
         Assert.Empty(list.Items);
         Assert.False(list.HasStructureOverride);
-        Assert.False(document.CanUndo);
+        Assert.False(history.CanUndo);
     }
 
     [Fact]

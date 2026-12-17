@@ -4,7 +4,7 @@
 
 このファイルはリポジトリ全体に適用する。ドキュメントとコメントは日本語で記述する。
 
-- `PropertyGraphKit.Core/` は UI 非依存のコアとする。`PropertyData`、編集ハンドル、`Document` の履歴を変更するときは [SPEC.md](SPEC.md) を参照する。
+- `PropertyGraphKit.Core/` は UI 非依存のコアとする。検査行や共有履歴を変更するときは [SPEC.md](SPEC.md) を参照する。
 - `PropertyGraphKit.Core/Inheritance/` の継承・上書き・通知・履歴や、`PropertyGraphKit.Generators/` の生成コード・診断を変更またはレビューするときは、[継承モデルと Source Generator のスキル](skills/propertygraphkit-inheritance/SKILL.md) と [INHERITANCE.md](INHERITANCE.md) を参照する。
 - `PropertyGraphKit.Wpf/` に UI 固有の処理を置く。型付きモデルの宣言や利用例は `PropertyGraphKit.Samples/` で確認する。
 - コアと生成された型の振る舞いは `PropertyGraphKit.Test/`、Generator の出力と診断は `PropertyGraphKit.Generators.Test/` で検証する。

@@ -149,7 +149,7 @@ public partial class SchemaEditorWindow : Window
         AssetList.ItemsSource = workspace.Assets;
         ParentPanel.Model = workspace.Parent;
         ChildPanel.Model = workspace.Child;
-        workspace.Document.InheritanceContext.HistoryChanged += HistoryChanged;
+        workspace.History.HistoryChanged += HistoryChanged;
         RefreshCommands();
     }
 
@@ -157,7 +157,7 @@ public partial class SchemaEditorWindow : Window
     {
         if (_workspace is not { } workspace)
             return;
-        workspace.Document.InheritanceContext.HistoryChanged -= HistoryChanged;
+        workspace.History.HistoryChanged -= HistoryChanged;
         ChildPanel.Model = null;
         ParentPanel.Model = null;
         _workspace = null;
@@ -173,10 +173,10 @@ public partial class SchemaEditorWindow : Window
 
     private void RefreshCommands()
     {
-        var document = _workspace?.Document;
-        SaveButton.IsEnabled = document is not null;
-        UndoButton.IsEnabled = document?.CanUndo == true;
-        RedoButton.IsEnabled = document?.CanRedo == true;
+        var history = _workspace?.History;
+        SaveButton.IsEnabled = history is not null;
+        UndoButton.IsEnabled = history?.CanUndo == true;
+        RedoButton.IsEnabled = history?.CanRedo == true;
         RefreshAssetCommands();
         var name = _workspace?.Parent.Schema.Id;
         Title = name is null ? WindowTitle : $"{WindowTitle} — {name}{(_hasEdits ? " *" : "")}";
@@ -194,8 +194,8 @@ public partial class SchemaEditorWindow : Window
         MoveAssetDownButton.IsEnabled = selected >= 0 && selected + 1 < AssetList.Items.Count;
     }
 
-    private void Undo_Click(object sender, RoutedEventArgs e) => _workspace?.Document.Undo();
-    private void Redo_Click(object sender, RoutedEventArgs e) => _workspace?.Document.Redo();
+    private void Undo_Click(object sender, RoutedEventArgs e) => _workspace?.History.Undo();
+    private void Redo_Click(object sender, RoutedEventArgs e) => _workspace?.History.Redo();
 
     private bool ConfirmDiscard() => !_hasEdits
         || MessageBox.Show(this, "保存していない編集を破棄しますか？", Title,

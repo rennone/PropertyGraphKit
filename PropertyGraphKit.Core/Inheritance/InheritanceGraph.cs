@@ -22,7 +22,7 @@ internal sealed class OverrideStore
     }
 }
 
-/// <summary>スキーマと差分だけで動作する解決エンジン。既存の PropertyData に依存しない。</summary>
+/// <summary>スキーマと差分だけで動作する解決エンジン。</summary>
 internal sealed class InheritanceGraph : IDisposable
 {
     private readonly InheritanceGraph? _parent;

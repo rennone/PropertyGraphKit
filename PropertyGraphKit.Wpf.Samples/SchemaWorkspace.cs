@@ -1,7 +1,6 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using PropertyGraphKit.Core;
 using PropertyGraphKit.Core.Inheritance;
 
 namespace PropertyGraphKit.Wpf.Samples;
@@ -19,16 +18,16 @@ internal sealed class SchemaWorkspace : IDisposable
     };
 
     private readonly JsonElement _definition;
-    public Document Document { get; }
+    public InheritanceContext History { get; }
     public DynamicInheritableObject Parent { get; }
     public DynamicInheritableObject Child { get; }
     public IReadOnlyList<WorkspaceAsset> Assets { get; private set; } = [];
 
-    private SchemaWorkspace(JsonElement definition, Document document,
+    private SchemaWorkspace(JsonElement definition, InheritanceContext history,
         DynamicInheritableObject parent, DynamicInheritableObject child)
     {
         _definition = definition;
-        Document = document;
+        History = history;
         Parent = parent;
         Child = child;
     }
@@ -38,10 +37,10 @@ internal sealed class SchemaWorkspace : IDisposable
         using var json = JsonDocument.Parse(File.ReadAllText(path));
         var definition = json.RootElement.Clone();
         var schema = InheritanceSchemaJson.Read(definition);
-        var document = new Document();
-        var parent = new DynamicInheritableObject(schema, context: document.InheritanceContext);
-        var child = new DynamicInheritableObject(schema, parent, document.InheritanceContext);
-        return new SchemaWorkspace(definition, document, parent, child);
+        var history = new InheritanceContext();
+        var parent = new DynamicInheritableObject(schema, context: history);
+        var child = new DynamicInheritableObject(schema, parent, history);
+        return new SchemaWorkspace(definition, history, parent, child);
     }
 
     public static SchemaWorkspace Open(string path)
@@ -61,16 +60,16 @@ internal sealed class SchemaWorkspace : IDisposable
             || !saved.Child.AssetReferences.SequenceEqual(sources, StringComparer.Ordinal))
             throw new JsonException("保存された Asset の ID または優先順が編集状態と一致しません。");
         var sourcesById = assets.ToDictionary(asset => asset.Reference, StringComparer.Ordinal);
-        var document = new Document();
+        var history = new InheritanceContext();
         var parent = saved.Parent.Restore(
-            _ => new DynamicInheritableObject(schema, context: document.InheritanceContext),
+            _ => new DynamicInheritableObject(schema, context: history),
             decodeScalar: DecodeScalar);
         try
         {
             var child = saved.Child.Restore(
-                source => new DynamicInheritableObject(schema, source, document.InheritanceContext),
+                source => new DynamicInheritableObject(schema, source, history),
                 _ => parent, id => sourcesById[id].Asset, DecodeScalar);
-            return new SchemaWorkspace(saved.Definition, document, parent, child) { Assets = assets };
+            return new SchemaWorkspace(saved.Definition, history, parent, child) { Assets = assets };
         }
         catch
         {

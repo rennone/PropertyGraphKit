@@ -11,7 +11,7 @@ WPF のレベルエディターやプロパティパネル向けに、階層デ�
 
 | プロジェクト | 役割 |
 | --- | --- |
-| `PropertyGraphKit.Core` | `PropertyData` と `Document` による編集、およびスキーマベースの継承オブジェクト |
+| `PropertyGraphKit.Core` | スキーマベースの継承・編集・履歴・保存 |
 | `PropertyGraphKit.Generators` | `[Inheritable]` を付けた型のスキーマ、コンストラクター、アクセサーを生成する Roslyn Source Generator |
 | `PropertyGraphKit.Samples` | 型付きモデルと動的スキーマを使った継承・編集のコンソールサンプル |
 | `PropertyGraphKit.Test` | コアの編集モデル、継承、Undo/Redo、生成された型の動作を検証するテスト |
@@ -19,7 +19,37 @@ WPF のレベルエディターやプロパティパネル向けに、階層デ�
 | `PropertyGraphKit.Wpf` | スキーマベースの継承モデルを表示・編集する WPF 詳細パネル |
 | `PropertyGraphKit.Wpf.Samples` | 親 Prefab と子インスタンスを並べて編集する WPF サンプル |
 
-`Document.InheritanceContext` を継承オブジェクトに渡すと、ハンドルと継承オブジェクトの編集を一つの履歴で取り消せます。単独で作った `InheritanceContext` は独立した履歴を持ちます。継承オブジェクトの実効値は、ローカルの上書き、優先順のアセット、親の実効値、スキーマ既定値の順で解決します。リスト・辞書では、要素の値と構造を個別に上書きできます。
+`InheritanceContext` を継承オブジェクトに渡すと、検査行とモデルの編集を一つの履歴で取り消せます。単独で作った `InheritanceContext` は独立した履歴を持ちます。継承オブジェクトの実効値は、ローカルの上書き、優先順のアセット、親の実効値、スキーマ既定値の順で解決します。リスト・辞書では、要素の値と構造を個別に上書きできます。
+
+## 旧 API からの移行（破壊的変更）
+
+`PropertyDataBase` 以下のノード、`Document`、専用コマンドとハンドルを削除しました。ソース・バイナリ互換性はありません。参照先を更新し、呼び出し側を修正して再ビルドしてください。
+
+| 旧 API | 移行先 |
+| --- | --- |
+| `PropertyDataNumber/String/Boolean` | `ScalarSchema` に double、string、bool と既定値を指定 |
+| `PropertyDataStruct`、`Register`、`GetNode` | 安定 ID の `PropertySchema` を並べた `ObjectSchema` と子モデル。値型には [StructSchema](STRUCT_MEMBERS.md) |
+| `IValueSource`、`DictionaryValueSource` | 親モデルと `InheritanceAsset` を使い、`SetAssetSources` に優先順で渡す |
+| `EditHandleFactory`、`EditorCommand`、`Document.Apply` | モデルの Get / Set / ClearOverride または検査行の Value / SetValue / ClearOverride |
+| `PropertyDataArray`、`IArrayHandle` | `GetList<T>` と `InheritableList<T>`。同値の要素を区別するには検査リストの Remove に要素 ID を渡す |
+| `Document.NodeChanged`、`NodeId` | `PropertyInspection.Rows` の各行の PropertyChanged を購読。リストでは要素 ID で追跡 |
+| `Document.InheritanceContext`、Undo / Redo | 共有する `InheritanceContext` を直接作成し、各モデルに渡す |
+
+```csharp
+using PropertyGraphKit.Core.Inheritance;
+
+var history = new InheritanceContext();
+var schema = new ObjectSchema("item", [new PropertySchema("size", "Size", new ScalarSchema(typeof(double), 1d))]);
+using var model = new DynamicInheritableObject(schema, context: history);
+using var inspection = new PropertyInspection(model);
+var row = inspection.Rows.Single();
+row.SetValue(2d);
+row.ClearOverride();
+history.Undo(); // Size は 2
+history.Redo(); // Size は 1
+```
+
+旧ノード独自の保存データは自動変換されません。旧版で既定値、親・ソース、ローカル上書きの有無と値を取り出し、項目 ID と要素 ID を割り当てて再構築してください。実効値を全項目に書き込むと親への追従が失われます。継承元を設定してから上書きだけを適用し、`InheritanceState.Capture` で保存します。既存の `InheritanceState` と WPF の `.pgk.json` の形式は変更していません。
 
 ## ビルドと実行
 
@@ -33,7 +63,7 @@ dotnet run --project PropertyGraphKit.Samples
 
 ## WPF の詳細パネル
 
-Windows で次のコマンドを実行すると、同じドキュメントに属する親 Prefab と子インスタンスを並べて表示します。
+Windows で次のコマンドを実行すると、履歴を共有する親 Prefab と子インスタンスを並べて表示します。
 
 ```powershell
 dotnet run --project PropertyGraphKit.Wpf.Samples
@@ -53,7 +83,7 @@ dotnet run --project PropertyGraphKit.Wpf.Samples
                  Model="{Binding SelectedModel}" />
 ```
 
-モデルは呼び出し側が所有し、利用を終えたら破棄してください。複数のパネルで編集履歴を共有する場合は、各モデルに同じ `Document.InheritanceContext` を渡します。
+モデルは呼び出し側が所有し、利用を終えたら破棄してください。複数のパネルで編集履歴を共有する場合は、各モデルに同じ `InheritanceContext` を渡します。
 
 ### 外部スキーマを使った編集と保存
 

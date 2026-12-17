@@ -3,14 +3,11 @@ namespace PropertyGraphKit.Core.Inheritance;
 /// <summary>複数の継承オブジェクトで共有できる編集履歴。単一スレッドから利用する。</summary>
 public sealed class InheritanceContext
 {
-    private readonly EditHistory _history;
+    private readonly EditHistory _history = new();
 
     /// <summary>独立した編集履歴を持つコンテキストを作成する。</summary>
-    public InheritanceContext() : this(new EditHistory()) { }
-
-    internal InheritanceContext(EditHistory history)
+    public InheritanceContext()
     {
-        _history = history;
         _history.Changed += () => HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 

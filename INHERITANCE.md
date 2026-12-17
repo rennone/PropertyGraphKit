@@ -1,7 +1,7 @@
 # スキーマベースの継承オブジェクト
 
 `PropertyGraphKit.Core.Inheritance` は実行時スキーマを共通コアとし、型付き C# クラスと DSL 等から生成した動的オブジェクトで利用できます。
-`Document.InheritanceContext` を使うと、既存の `PropertyData` のハンドルと編集履歴を共有できます。
+値の編集はモデルと `PropertyInspection` から行い、履歴は `InheritanceContext` で共有します。
 
 ## Source Generator を使う型付きクラス
 
@@ -294,26 +294,24 @@ instance.SetAssetSources(asset);
 - 利用終了時にルートを Dispose して、親の変更通知の購読を解除してください。
   Dispose 後はそのルートと配下のビューを利用しないでください。
 
-### Document の編集履歴を共有する
+### 編集履歴を共有する
 
-型付きモデルの生成コンストラクター、手書きの型付きモデル、動的モデルに
-`Document.InheritanceContext` を渡すと、`Document` がモデルとハンドルの編集を適用順に管理します。
-`Document` と共有コンテキストのどちらからも、同じ操作を Undo/Redo できます。
+型付きモデルと動的モデルのコンストラクターに同じ `InheritanceContext` を渡すと、
+検査行とモデルの両方の変更を適用順に記録します。
 
 ```csharp
-using PropertyGraphKit.Core;
+using PropertyGraphKit.Core.Inheritance;
 
-var document = new Document();
-using var parent = new Hoge(null, document.InheritanceContext);
-using var child = new Hoge(parent, document.InheritanceContext);
+var history = new InheritanceContext();
+using var parent = new Hoge(null, history);
+using var child = new Hoge(parent, history);
 child.A = 20;
-document.Undo(); // A の上書きを取り消す
+history.Undo(); // A の上書きを取り消す
 ```
 
-共有コンテキストで `RunTransaction` を実行すると、同じ `Document` のハンドルによる編集
-（`Document.Apply`）もトランザクションに含まれます。失敗時は適用済みの操作を逆順に取り消し、
-既存の Redo 履歴を保持します。トランザクション中は両方の入口で Undo/Redo を拒否します。
-`new InheritanceContext()` で作ったコンテキストは独立した履歴を持ちます。
+同じ履歴の編集は `RunTransaction` で一操作にまとめられます。
+失敗時は適用した操作を逆順に取り消し、既存の Redo 履歴を保持します。
+トランザクション中は Undo/Redo を拒否します。別のコンテキストは独立した履歴を持ちます。
 
 ## 実効値を JSON に出力する
 
@@ -338,15 +336,15 @@ Asset の内容と参照は利用側で管理します。
 
 ```csharp
 var state = InheritanceState.Capture(instance, "prefab/hoge", ["asset/hoge"]);
-var document = new Document();
+var history = new InheritanceContext();
 using var restored = state.Restore(
-    parent => new Hoge((Hoge?)parent, document.InheritanceContext),
+    parent => new Hoge((Hoge?)parent, history),
     id => id == "prefab/hoge" ? restoredPrefab : throw new KeyNotFoundException(id),
     id => id == "asset/hoge" ? restoredAsset : throw new KeyNotFoundException(id));
 ```
 
 復元は新しいモデルで行い、Undo/Redo 履歴を作成しません。親と子の双方に同じ
-`Document.InheritanceContext` を渡すと、読み込み後に行った編集を共通の履歴で扱えます。
+`InheritanceContext` を渡すと、読み込み後に行った編集を共通の履歴で扱えます。
 値の上書きに含まれる明示的な `null` と空のコレクション構造も復元されます。
 
 スカラーと辞書キーはスキーマの CLR 型の値として取得できます。利用側の形式で値を別の型に
